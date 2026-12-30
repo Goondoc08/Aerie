@@ -9,7 +9,8 @@ export const tideKey = (station: string) => `tides:${station}`;
 export function tidesUrl(station: string, fromDay: string): string {
   const q = new URLSearchParams({
     product: 'predictions', application: 'aerie', station,
-    begin_date: compactDay(fromDay), end_date: compactDay(addDays(fromDay, DAYS_SHOWN)),
+    begin_date: compactDay(addDays(fromDay, -1)), // the day before, so this morning's water level has a tide on each side
+    end_date: compactDay(addDays(fromDay, DAYS_SHOWN)),
     datum: 'MLLW', units: 'english', time_zone: 'lst_ldt', interval: 'hilo', format: 'json',
   });
   return `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?${q}`;

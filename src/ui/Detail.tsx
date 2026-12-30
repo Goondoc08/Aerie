@@ -3,7 +3,7 @@ import type { Model, Status } from '../App';
 import { DRIVE } from '../lib/config';
 import { birdNote, birdsApply, type BirdGroup, type Label } from '../lib/birds';
 import { clock12, daysBetween, hourOf, monthDay, weekday } from '../lib/dates';
-import { confidenceText, eveningHours, morningHours, reason, type DayScore, type TidePoint } from '../lib/scoring';
+import { confidenceText, eveningHours, morningHours, reason, type DayScore } from '../lib/scoring';
 import type { SpotRow, SpotWindow } from '../lib/where';
 import { BIRDCAST } from '../lib/config';
 import { migrationSeason } from '../lib/fronts';
@@ -11,15 +11,14 @@ import { dayClass, dayTimes, HourTable, lowTideText, Pill, spotRows, Tags, Windo
 
 interface Props { model: Model; day: DayScore; notes: string[]; birdStatus?: Status; onBack: () => void; onMaxDrive: (min: number) => void }
 
-const lowText = (low: TidePoint | null) => (low ? `${clock12(low.time)} at ${low.ft.toFixed(2)} ft` : null);
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
 
-/** "AM: low 7:53 AM at 0.0 ft (+8)" */
+/** "AM: water 0.12 ft, low 7:53 AM (+8)" */
 function tideNote(r: SpotRow): string | null {
   if (!r.spot.tidal) return null;
   if (r.tideMissing) return 'Tide data not loaded; scores ignore the tide.';
   const part = (name: string, w: SpotWindow) =>
-    `${name}: ${w.low ? `low ${lowText(w.low)}` : 'no low tide'}${w.score == null ? '' : ` (${signed(w.adj)})`}`;
+    `${name}: water ${w.water!.toFixed(2)} ft${w.low ? `, low ${clock12(w.low.time)}` : ''}${w.score == null ? '' : ` (${signed(w.adj)})`}`;
   return `${part('AM', r.morning)} · ${part('PM', r.evening)}`;
 }
 
@@ -62,7 +61,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
       <section className="panel">
         <h2>Where to go</h2>
         <div className="sub" style={{ marginBottom: 6 }}>
-          Morning and evening scores for each spot{model.spotForecasts.size ? ', from its own forecast unless marked' : ', from the main forecast'}; tidal spots include their own station's tide.
+          Morning and evening scores for each spot{model.spotForecasts.size ? ', from its own forecast unless marked' : ', from the main forecast'}; tidal spots include the water level at their own station during those hours.
         </div>
         <div className="set">
           <label htmlFor="max-drive">Max drive</label>

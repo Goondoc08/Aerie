@@ -99,11 +99,33 @@ export function lowTideInWindow(
   return lows.sort((a, b) => a.ft - b.ft)[0] ?? null;
 }
 
-/** Points a tidal spot adds to (or takes from) a window's score. */
-export function tideAdjustment(low: TidePoint | null): number {
-  if (!low) return -TIDE.noLowPenalty;
-  if (low.ft <= TIDE.goodAtOrBelowFt) return TIDE.goodBonus;
-  if (low.ft > TIDE.poorAboveFt) return -TIDE.poorPenalty;
+/** A local time as a minute count; tide and window times are both local, so they compare directly. */
+const minuteOf = (t: string) => daysBetween('2020-01-01', dayOf(t)) * 1440 + minutesOf(t);
+
+/**
+ * Average predicted water level over a window's scored hours, in feet above MLLW. NOAA gives only highs and
+ * lows, so the water between them follows a cosine curve. Null when the predictions do not surround the window.
+ */
+export function waterLevel(tides: TidePoint[], date: string, which: 'morning' | 'evening', sunset: string): number | null {
+  const last = Math.ceil(minutesOf(sunset) / 60) - 1;
+  const hours = which === 'morning' ? WINDOWS.morningHours : Array.from({ length: WINDOWS.eveningHourCount }, (_, i) => last - i);
+  const pts = tides.map((t) => ({ m: minuteOf(t.time), ft: t.ft })).sort((a, b) => a.m - b.m);
+  const levels: number[] = [];
+  for (const h of hours) {
+    const m = minuteOf(`${date}T00:00`) + h * 60;
+    const i = pts.findIndex((p) => p.m >= m);
+    if (i < 0 || (i === 0 && pts[0].m > m)) return null;
+    const b = pts[i], a = pts[i - 1] ?? b;
+    levels.push(a === b ? b.ft : a.ft + ((b.ft - a.ft) * (1 - Math.cos((Math.PI * (m - a.m)) / (b.m - a.m)))) / 2);
+  }
+  return avg(levels);
+}
+
+/** Points a tidal spot adds to (or takes from) a window's score, by the water level during it. */
+export function tideAdjustment(ft: number): number {
+  if (ft <= TIDE.goodAtOrBelowFt) return TIDE.goodBonus;
+  if (ft > TIDE.highAboveFt) return -TIDE.highPenalty;
+  if (ft > TIDE.poorAboveFt) return -TIDE.poorPenalty;
   return 0;
 }
 
@@ -178,11 +200,14 @@ export function dayWindows(f: Forecast, date: string, w: Weights = SCORING): { m
   return scoreDay(f, date, d.sunset, w);
 }
 
-/** Highest-scoring window on a non-shift day that is not over yet; ties go to the earlier one. */
+/** Days too far ahead for their score to mean anything; the best window is never picked from them. */
+const isGuess = (d: DayScore) => d.confidence === CONFIDENCE.at(-1)!.label;
+
+/** Highest-scoring window on a non-shift day that is not over yet and not a guess; ties go to the earlier one. */
 export function bestOpenWindow(days: DayScore[]): { date: string; which: 'morning' | 'evening'; score: number } | null {
   let best: { date: string; which: 'morning' | 'evening'; score: number } | null = null;
   for (const d of days) {
-    if (d.shift) continue;
+    if (d.shift || isGuess(d)) continue;
     for (const which of ['morning', 'evening'] as const) {
       if (d.over?.[which]) continue;
       const score = d[which];

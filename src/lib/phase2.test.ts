@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../fixtures.json';
 import { clock12 } from './dates';
-import { scoreWeek, type Forecast, type Hour, type TidePoint } from './scoring';
+import { scoreWeek, tideAdjustment, waterLevel, type Forecast, type Hour, type TidePoint } from './scoring';
 import { SEED_SPOTS } from './spots';
 import { covers, dayLow, feet, parseTides, tidesUrl } from './tides';
 import { bestBet, rankSpots, type TideMap } from './where';
@@ -44,7 +44,7 @@ describe('tide predictions', () => {
     const u = new URL(tidesUrl('8771450', '2026-11-15'));
     expect(Object.fromEntries(u.searchParams)).toMatchObject({
       product: 'predictions', interval: 'hilo', datum: 'MLLW', units: 'english', time_zone: 'lst_ldt',
-      station: '8771450', begin_date: '20261115', end_date: '20261124',
+      station: '8771450', begin_date: '20261114', end_date: '20261124',
     });
   });
   it('card line shows the lowest low of the day', () => {
@@ -58,18 +58,30 @@ describe('tidal spots, Galveston Pier 21 tides', () => {
   it('inland spots keep the window score', () => {
     for (const d of week) expect(scores(d.date, 'Brazos Bend State Park')).toEqual([d.morning, d.evening]);
   });
-  it('no low in the window takes 15 off', () => {
-    expect(scores('2026-11-17', 'Texas City Dike')).toEqual([84 - 15, 94]); // low at 3:26 PM, 0.5 ft: evening unchanged
-    expect(scores('2026-11-16', 'Texas City Dike')).toEqual([37 - 15, 87]);
+  it('water between tides is followed, not just the lows', () => {
+    expect(scores('2026-11-17', 'Texas City Dike')).toEqual([84 - 8, 94]); // falling, about 0.9 ft in the morning; low at 3:26 PM, 0.5 ft
+    const at = (date: string, which: 'morning' | 'evening') => waterLevel(tides, date, which, f.days.find((d) => d.date === date)!.sunset)!;
+    expect(at('2026-11-17', 'morning')).toBeCloseTo(0.94, 1); // worked by hand from 1.54 ft at 11:59 PM to 0.51 ft at 3:26 PM
+    expect(at('2026-11-17', 'evening')).toBeCloseTo(0.51, 1);
   });
-  it('a low at 0.3 ft or less adds 8', () => {
-    expect(scores('2026-11-15', 'Texas City Dike')).toEqual([0, 8]); // 0.26 ft at 1:48 PM, base 0
+  it('a low just outside the old window still counts when the water is low', () => {
+    // Texas City, Jan 2 2026: low at 11:02 AM, -0.89 ft. The old rule took 15 off because it came after 11.
+    const jan: TidePoint[] = [{ time: '2026-01-01 19:30', ft: 1, type: 'H' }, { time: '2026-01-02 11:02', ft: -0.89, type: 'L' }, { time: '2026-01-02 20:00', ft: 0.9, type: 'H' }];
+    expect(tideAdjustment(waterLevel(jan, '2026-01-02', 'morning', '2026-01-02T17:33')!)).toBe(8);
+  });
+  it('is unknown, not guessed, when predictions do not surround the window', () => {
+    const late: TidePoint[] = [{ time: '2026-11-17 09:00', ft: 0, type: 'L' }, { time: '2026-11-17 20:00', ft: 1, type: 'H' }];
+    expect(waterLevel(late, '2026-11-17', 'morning', '2026-11-17T17:24')).toBeNull();
+    expect(waterLevel(late, '2026-11-17', 'evening', '2026-11-17T17:24')).not.toBeNull();
+  });
+  it('water at 0.3 ft or less adds 8', () => {
+    expect(scores('2026-11-15', 'Texas City Dike')).toEqual([0, 0]); // low 0.26 ft at 1:48 PM, but about 0.4 ft by the scored hours
     expect(scores('2026-11-22', 'Texas City Dike')[0]).toBe(67 + 8); // -0.02 ft at 7:53 AM
   });
-  it('a low above 0.7 ft takes 8 off; a low after sunset does not count', () => {
-    expect(scores('2026-11-19', 'Texas City Dike')).toEqual([73 - 8, 67 - 15]); // 0.86 ft at 7:10 AM; 5:29 PM low is after sunset
+  it('water from 0.7 to 1.1 ft takes 8 off', () => {
+    expect(scores('2026-11-19', 'Texas City Dike')).toEqual([73 - 8, 67 - 8]); // about 0.9 ft both times
   });
-  it('a low from 0.3 to 0.7 ft changes nothing', () => {
+  it('water from 0.3 to 0.7 ft changes nothing', () => {
     expect(scores('2026-11-20', 'Texas City Dike')[0]).toBe(85); // 0.59 ft at 7:12 AM
   });
   it('without tide data the score is left alone and flagged', () => {

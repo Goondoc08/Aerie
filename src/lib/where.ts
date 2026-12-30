@@ -1,15 +1,16 @@
 // "Where to go": each spot's score for both windows, and the best bet.
 import { temporaryBirds, type BirdGroup } from './birds';
-import { clamp, lowTideInWindow, tideAdjustment, type DayScore, type Over, type TidePoint } from './scoring';
+import { clamp, lowTideInWindow, tideAdjustment, waterLevel, type DayScore, type Over, type TidePoint } from './scoring';
 import type { Spot } from './spots';
-import { covers } from './tides';
 
 export type Which = 'morning' | 'evening';
 
 export interface SpotWindow {
   score: number | null;
-  /** The low tide used, for tidal spots. */
+  /** A low tide around this window, to show its time; the points come from `water`. */
   low: TidePoint | null;
+  /** Average water level over the scored hours, in feet, for tidal spots. */
+  water: number | null;
   /** Points added or taken off for the tide; 0 for inland spots. */
   adj: number;
 }
@@ -48,11 +49,12 @@ export interface SpotOptions {
 export const TEMP_TYPE = 'temporary, while the bird keeps being reported';
 
 function windowFor(spot: Spot, base: number | null, tides: TidePoint[] | null, date: string, which: Which, sunset: string): SpotWindow {
-  if (!spot.tidal || !tides) return { score: base, low: null, adj: 0 };
+  if (!spot.tidal || !tides) return { score: base, low: null, water: null, adj: 0 };
   const low = lowTideInWindow(tides, date, which, sunset);
-  if (base == null) return { score: null, low, adj: 0 };
-  const adj = tideAdjustment(low);
-  return { score: clamp(base + adj), low, adj };
+  const water = waterLevel(tides, date, which, sunset)!;
+  if (base == null) return { score: null, low, water, adj: 0 };
+  const adj = tideAdjustment(water);
+  return { score: clamp(base + adj), low, water, adj };
 }
 
 /**
@@ -65,8 +67,8 @@ export function rankSpots(spots: Spot[], day: DayScore, sunset: string, tides: T
     const own = opts.base?.(spot) ?? null;
     const base = { morning: own?.morning ?? day.morning, evening: own?.evening ?? day.evening };
     const all = spot.tidal && spot.stationId ? tides[spot.stationId] : undefined;
-    // Only trust a station's tides for days its predictions actually cover.
-    const covered = covers(all, day.date) ? all : null;
+    // Only trust a station's tides for days its predictions surround both windows.
+    const covered = all && (['morning', 'evening'] as const).every((w) => waterLevel(all, day.date, w, sunset) != null) ? all : null;
     const here = spot.id != null ? birds.filter((b) => b.spotId === spot.id) : [];
     return {
       spot,

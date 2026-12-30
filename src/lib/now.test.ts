@@ -33,9 +33,18 @@ describe('finished windows', () => {
 
 describe('the week on screen', () => {
   it('knows the time of day and how old its forecast is', () => {
-    const wk = weekFrom(f, Date.parse('2026-11-12T18:00:00Z'), '2026-11-17T19:30', none, SCORING);
-    expect(wk[0]).toMatchObject({ date: DATES[0], over: { morning: true, evening: true }, confidence: 'rough' }); // day 6
+    const wk = weekFrom(f, Date.parse('2026-11-14T18:00:00Z'), '2026-11-17T19:30', none, SCORING);
+    expect(wk[0]).toMatchObject({ date: DATES[0], over: { morning: true, evening: true }, confidence: 'rough' }); // day 4
     expect(bestOpenWindow(wk)!.date).toBe(DATES[1]);
+  });
+});
+
+describe('the best window is only picked from days worth trusting', () => {
+  it('a perfect day 7 loses to an ordinary day 1, and a forecast that is all guesses has no best', () => {
+    const d = (date: string, morning: number, confidence: string) => ({ date, shift: false, morning, evening: 50, confidence });
+    const days = [d('2026-11-17', 70, 'sharp'), d('2026-11-22', 75, 'rough'), d('2026-11-23', 100, 'a guess')];
+    expect(bestOpenWindow(days)).toMatchObject({ date: '2026-11-22', score: 75 });
+    expect(bestOpenWindow(days.slice(2))).toBeNull();
   });
 });
 

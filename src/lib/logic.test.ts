@@ -81,9 +81,8 @@ describe('scoring rule', () => {
   });
   it('verdict words', () =>
     expect([80, 79, 65, 64, 45, 44].map(verdict)).toEqual(['Go', 'Decent', 'Decent', 'Marginal', 'Marginal', 'Skip']));
-  it('tide adjustment', () => {
-    const low = (ft: number) => ({ time: '2026-11-17 08:00', ft, type: 'L' as const });
-    expect([tideAdjustment(low(0.3)), tideAdjustment(low(0.5)), tideAdjustment(low(0.71)), tideAdjustment(null)]).toEqual([8, 0, -8, -15]);
+  it('tide points come from the water level: 0.3, 0.7 and 1.1 ft are the steps', () => {
+    expect([-0.9, 0.3, 0.31, 0.7, 0.71, 1.1, 1.11].map(tideAdjustment)).toEqual([8, 8, 0, 0, -8, -8, -15]);
   });
   it('finds a low tide only inside the window', () => {
     const tides = [{ time: '2026-11-15 13:48', ft: 0.258, type: 'L' as const }];

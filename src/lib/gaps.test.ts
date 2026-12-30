@@ -34,7 +34,7 @@ describe('missing hours are never read as calm, clear weather', () => {
   it('a tidal spot without a score still shows its real low tide', () => {
     const day: DayScore = { date: D, shift: false, morning: null, evening: 70, confidence: 'sharp' };
     const spot = SEED_SPOTS.find((s) => s.tidal)!;
-    const [r] = rankSpots([spot], day, `${D}T17:24`, { [spot.stationId!]: [{ time: `${D} 08:00`, ft: 0.1, type: 'L' }] }, 45);
+    const [r] = rankSpots([spot], day, `${D}T17:24`, { [spot.stationId!]: [{ time: `${D} 00:30`, ft: 1.2, type: 'H' }, { time: `${D} 08:00`, ft: 0.1, type: 'L' }, { time: `${D} 21:00`, ft: 1.2, type: 'H' }] }, 45);
     expect(r.morning).toMatchObject({ score: null, low: { ft: 0.1 } });
   });
   it('a spot with a gap in its own forecast falls back to the main one', () => {

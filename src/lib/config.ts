@@ -34,14 +34,17 @@ export const VERDICTS = [
 export type VerdictWord = (typeof VERDICTS)[number]['word'];
 
 export const TIDE = {
+  // The hours in which a low tide's time is worth showing beside the score.
   morningFromHour: 5,
   morningToHour: 11,
   eveningFromHour: 13, // evening window runs from here to sunset
+  // Points for a tidal spot come from the average predicted water level (feet above MLLW) over the scored hours.
   goodAtOrBelowFt: 0.3,
   goodBonus: 8,
   poorAboveFt: 0.7,
   poorPenalty: 8,
-  noLowPenalty: 15,
+  highAboveFt: 1.1,
+  highPenalty: 15,
   homeStation: '8771450', // Galveston Pier 21, used for the low tide line on each card
 };
 
