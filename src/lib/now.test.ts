@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestOpenWindow, scoreWeek, windowsOver, type Forecast, type Hour } from './scoring';
+import { bestOpenWindow, scoreWeek, trustLimits, windowsOver, type Forecast, type Hour } from './scoring';
 import { SEED_SPOTS } from './spots';
 import { bestBet, rankSpots } from './where';
 
@@ -35,5 +35,11 @@ describe('confidence counts from the day the forecast was made', () => {
     const label = (fetchedDay: string) => scoreWeek(f, DATES[0], 9, none, undefined, { fetchedDay })[0].confidence;
     expect(label('2026-11-17')).toBe(label('2026-11-15'));
     expect(label('2026-11-11')).not.toBe(label('2026-11-17'));
+  });
+  it('the line under the week names the last day to trust, and none when the forecast is too old', () => {
+    const limits = (fetchedDay: string) => trustLimits(scoreWeek(f, DATES[0], 9, none, undefined, { fetchedDay }));
+    expect(limits('2026-11-17')).toEqual({ sharp: '2026-11-19', rough: null });
+    expect(limits('2026-11-16')).toEqual({ sharp: '2026-11-18', rough: '2026-11-19' });
+    expect(limits('2026-11-08')).toEqual({ sharp: null, rough: null });
   });
 });

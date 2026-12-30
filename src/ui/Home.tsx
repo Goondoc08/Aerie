@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Model } from '../App';
 import { dayNumber, monthDay, weekday } from '../lib/dates';
-import { verdict } from '../lib/scoring';
+import { trustLimits, verdict, type DayScore } from '../lib/scoring';
 import type { Place } from '../lib/settings';
 import { DayCard } from './DayCard';
 import { PlaceBar } from './PlaceBar';
@@ -9,6 +9,15 @@ import { PlaceBar } from './PlaceBar';
 export const verdictClass = (score: number | null) =>
   score == null ? 'none' : { Go: 'go', Decent: 'ok', Marginal: 'warn', Skip: 'skip' }[verdict(score)];
 export const verdictText = (score: number | null) => (score == null ? 'No data' : `${verdict(score)} ${score}`);
+
+/** "Trust through Thu 19 · rough to Sun 22 · then a guess" */
+function trustLine(week: DayScore[]): string {
+  const { sharp, rough } = trustLimits(week);
+  const on = (d: string) => `${weekday(d)} ${dayNumber(d)}`;
+  if (!sharp && !rough) return 'This forecast is too old or too far ahead to trust';
+  const last = week.at(-1)!.date;
+  return [sharp && `Trust through ${on(sharp)}`, rough && `${sharp ? 'rough' : 'Rough'} to ${on(rough)}`, last !== (rough ?? sharp) && 'then a guess'].filter(Boolean).join(' · ');
+}
 
 interface Props {
   model: Model; notes: string[]; busy: boolean; failed: boolean;
@@ -115,6 +124,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
             })}
           </div>
           <div className="legend">Dots: morning, evening · diamond: best{week.some((d) => d.shift) && ' · dashed: work'}</div>
+          <div className="legend trust">{trustLine(week)}</div>
           <div className="car" ref={car} tabIndex={0} aria-label="Days, swipe left and right">
             {week.map((d) => <DayCard key={d.date} day={d} model={model} onOpen={() => onOpen(d.date)} />)}
           </div>

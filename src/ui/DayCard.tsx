@@ -4,7 +4,7 @@ import { birdsApply } from '../lib/birds';
 import { clock12, daysBetween, hourOf, monthDay, shortClock, weekday } from '../lib/dates';
 import { pointKey } from '../lib/forecast';
 import { estimateDrive } from '../lib/geo';
-import { compass, dayWindows, morningHours, reason, type DayScore, type Hour } from '../lib/scoring';
+import { compass, confidenceText, dayWindows, morningHours, reason, type DayScore, type Hour } from '../lib/scoring';
 import { covers, dayLow, feet } from '../lib/tides';
 import { placeOf } from '../lib/settings';
 import { clock, sunTimes } from '../lib/twilight';
@@ -124,7 +124,7 @@ export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; o
         {nb != null && nb > 0 && <><dt>Unusual</dt><dd>{nb} bird{nb > 1 ? 's' : ''} reported in range</dd></>}
       </dl>
       <div className="foot">
-        <span className="conf">Forecast: {day.confidence}</span>
+        <span className="conf">Forecast: {confidenceText(day.confidence)}</span>
         <span className="more" aria-hidden="true">Details ›</span>
       </div>
     </div>

@@ -3,7 +3,7 @@ import type { Model, Status } from '../App';
 import { DRIVE } from '../lib/config';
 import { birdNote, birdsApply, type BirdGroup, type Label } from '../lib/birds';
 import { clock12, daysBetween, hourOf, monthDay, weekday } from '../lib/dates';
-import { eveningHours, morningHours, reason, type DayScore, type TidePoint } from '../lib/scoring';
+import { confidenceText, eveningHours, morningHours, reason, type DayScore, type TidePoint } from '../lib/scoring';
 import type { SpotRow, SpotWindow } from '../lib/where';
 import { BIRDCAST } from '../lib/config';
 import { migrationSeason } from '../lib/fronts';
@@ -42,7 +42,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
       <button className="back" type="button" onClick={onBack}>‹ All days</button>
 
       <section className={`dhead v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`}>
-        <h1 className="date" ref={title} tabIndex={-1}>{weekday(day.date)} {monthDay(day.date)}<small>{day.shift && 'Work day · '}Forecast: {day.confidence}</small></h1>
+        <h1 className="date" ref={title} tabIndex={-1}>{weekday(day.date)} {monthDay(day.date)}<small>{day.shift && 'Work day · '}Forecast: {confidenceText(day.confidence)}</small></h1>
         {notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
         <p className="why">{reason(am, '7', model.weights)}</p>

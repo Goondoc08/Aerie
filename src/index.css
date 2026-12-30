@@ -146,3 +146,4 @@ dl.kv{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-siz
 .detail h1.date{font-family:var(--display);font-size:24px;line-height:1.1}
 .detail h1:focus{outline:none}
 .live:empty{display:none}
+.legend.trust{color:var(--fg);font-size:13px;margin-top:-8px}

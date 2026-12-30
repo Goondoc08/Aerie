@@ -111,6 +111,15 @@ export function confidence(dayNumber: number): string {
   return CONFIDENCE.find((c) => dayNumber <= c.throughDay)!.label;
 }
 
+/** "sharp, good to plan on" */
+export const confidenceText = (label: string) => `${label}, ${CONFIDENCE.find((c) => c.label === label)?.means ?? ''}`;
+
+/** The last day shown that is sharp, and the last that is rough, for the line under the week; null when there is none. */
+export function trustLimits(days: DayScore[]): { sharp: string | null; rough: string | null } {
+  const last = (label: string) => days.filter((d) => d.confidence === label).at(-1)?.date ?? null;
+  return { sharp: last(CONFIDENCE[0].label), rough: last(CONFIDENCE[1].label) };
+}
+
 export interface DayScore {
   date: string;
   shift: boolean;

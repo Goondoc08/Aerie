@@ -91,7 +91,7 @@ describe('scoring rule', () => {
     expect(lowTideInWindow(tides, '2026-11-15', 'evening', '2026-11-15T17:25')?.ft).toBe(0.258);
   });
   it('confidence labels', () =>
-    expect([1, 3, 4, 7, 8, 9].map(confidence)).toEqual(['sharp', 'sharp', 'rough', 'rough', 'outlook only', 'outlook only']));
+    expect([1, 3, 4, 6, 7, 9].map(confidence)).toEqual(['sharp', 'sharp', 'rough', 'rough', 'a guess', 'a guess']));
   it('date labels', () =>
     expect([weekday('2026-11-17'), monthDay('2026-11-17'), dayId('2026-11-17')]).toEqual(['Tue', 'Nov 17', 'nov-17']));
 });
