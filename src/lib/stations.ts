@@ -1,5 +1,6 @@
 // Nearest NOAA tide-prediction station, for the spot editor. Fetched on demand, kept in memory only.
 import { km } from './geo';
+import { ask } from './net';
 
 export interface Station { id: string; name: string; lat: number; lng: number }
 
@@ -8,7 +9,7 @@ let cache: Station[] | null = null;
 
 export async function loadStations(): Promise<Station[]> {
   if (cache) return cache;
-  const res = await fetch(URL_);
+  const res = await ask(URL_, {}, 'NOAA');
   if (!res.ok) throw new Error(`NOAA answered ${res.status}`);
   const body = await res.json();
   cache = (body?.stations ?? [])

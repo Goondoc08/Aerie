@@ -1,8 +1,9 @@
 // Hotspot suggestions (phase 5): eBird hotspots near home, ranked by recent activity.
 // Fetched only when asked for in Settings, so it costs a handful of eBird calls at most.
 import { BIRDS } from './config';
-import { db, type CacheRow } from './db';
+import type { CacheRow } from './db';
 import { estimateDrive, km } from './geo';
+import { ask } from './net';
 import type { Spot } from './spots';
 
 const API = 'https://api.ebird.org/v2';
@@ -25,7 +26,7 @@ export interface Suggestion {
 }
 
 const get = async (url: string, key: string) => {
-  const res = await fetch(url, { headers: { 'x-ebirdapitoken': key } });
+  const res = await ask(url, { headers: { 'x-ebirdapitoken': key } }, 'eBird');
   if (res.status === 401 || res.status === 403) throw new Error('eBird did not accept the key');
   if (!res.ok) throw new Error(`eBird answered ${res.status}`);
   return res.json();
@@ -42,9 +43,7 @@ export async function refreshHotspots(lat: number, lng: number, key: string, sou
   for (const c of counties) {
     try { lists[c] = await get(`${API}/product/lists/${c}?maxResults=${LIST_SIZE}`, key); } catch { lists[c] = []; }
   }
-  const row: CacheRow = { source, fetchedAt: Date.now(), data: { hotspots, lists }, lat, lng };
-  await db.cache.put(row);
-  return row;
+  return { source, fetchedAt: Date.now(), data: { hotspots, lists }, lat, lng };
 }
 
 function countBy(xs: string[]): [string, number][] {

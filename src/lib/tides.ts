@@ -1,6 +1,7 @@
 import { DAYS_SHOWN, TIMEZONE } from './config';
 import { addDays, compactDay, dayOf, todayIn } from './dates';
-import { db, type CacheRow } from './db';
+import type { CacheRow } from './db';
+import { ask } from './net';
 import type { TidePoint } from './scoring';
 
 export const tideKey = (station: string) => `tides:${station}`;
@@ -23,17 +24,15 @@ export function parseTides(raw: any): TidePoint[] {
   }));
 }
 
-/** Fetch one station's highs and lows and replace its cached copy. Throws, leaving the old copy, if anything is off. */
+/** Fetch one station's highs and lows. Throws if anything is off; the caller keeps the old copy. */
 export async function refreshTides(station: string): Promise<CacheRow> {
-  const res = await fetch(tidesUrl(station, todayIn(TIMEZONE)));
+  const res = await ask(tidesUrl(station, todayIn(TIMEZONE)), {}, 'NOAA');
   if (!res.ok) throw new Error(`NOAA answered ${res.status}`);
   const data = await res.json();
   if (data?.error) throw new Error(`NOAA: ${data.error.message ?? 'error'}`);
   const pts = parseTides(data);
   if (pts.length === 0 || pts.some((p) => !p.time || !Number.isFinite(p.ft))) throw new Error('Tide predictions are missing or malformed');
-  const row: CacheRow = { source: tideKey(station), fetchedAt: Date.now(), data };
-  await db.cache.put(row);
-  return row;
+  return { source: tideKey(station), fetchedAt: Date.now(), data };
 }
 
 /** The lowest low tide of the day, for the line on each card. */

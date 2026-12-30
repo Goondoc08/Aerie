@@ -1,8 +1,9 @@
 // Unusual birds: eBird notable reports, filtered, grouped and labelled.
 import { BIRDS } from './config';
 import { dayOf } from './dates';
-import { db, type CacheRow } from './db';
+import type { CacheRow } from './db';
 import { estimateDrive, km } from './geo';
+import { ask } from './net';
 import type { Spot } from './spots';
 
 export interface Report {
@@ -51,9 +52,9 @@ export const ebirdUrl = (lat: number, lng: number) =>
     lat: lat.toFixed(4), lng: lng.toFixed(4), dist: String(BIRDS.radiusKm), back: String(BIRDS.backDays),
   })}`;
 
-/** Fetch notable reports and replace the cached copy. The key is sent only to eBird, in a header. */
+/** Fetch notable reports. The key is sent only to eBird, in a header. */
 export async function refreshBirds(lat: number, lng: number, key: string): Promise<CacheRow> {
-  const res = await fetch(ebirdUrl(lat, lng), { headers: { 'x-ebirdapitoken': key } });
+  const res = await ask(ebirdUrl(lat, lng), { headers: { 'x-ebirdapitoken': key } }, 'eBird');
   if (res.status === 401 || res.status === 403) throw new Error('eBird did not accept the key');
   if (!res.ok) throw new Error(`eBird answered ${res.status}`);
   const data = await res.json();
@@ -61,9 +62,7 @@ export async function refreshBirds(lat: number, lng: number, key: string): Promi
   for (const f of ['comName', 'locId', 'locName', 'obsDt', 'lat', 'lng'] as const) {
     if (data.some((r: any) => r?.[f] == null)) throw new Error(`eBird reports are missing ${f}`);
   }
-  const row: CacheRow = { source: 'birds', fetchedAt: Date.now(), data, lat, lng };
-  await db.cache.put(row);
-  return row;
+  return { source: 'birds', fetchedAt: Date.now(), data, lat, lng };
 }
 
 const isHybrid = (name: string) => /\(hybrid\)|\shybrid\b| x /i.test(name);

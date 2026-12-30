@@ -6,6 +6,7 @@ import { analyseBirds, refreshBirds, type BirdGroup, type Report } from './lib/b
 import { ago, dayId, nowIn, todayIn } from './lib/dates';
 import { pointKey, refreshForecast, refreshSpotForecasts, SPOT_FORECASTS } from './lib/forecast';
 import { frontTags } from './lib/fronts';
+import { latestOnly } from './lib/net';
 import { bestOpenWindow, parseForecast, scoreWeek, type Forecast } from './lib/scoring';
 import { loadSettings, placeOf, saveSettings, scheduleOf, weightsOf, type Place, type Settings } from './lib/settings';
 import type { Spot } from './lib/spots';
@@ -53,13 +54,19 @@ export default function App() {
     setStatus((prev) => ({ ...prev, [key]: { ...(prev[key] ?? { busy: false, failed: false }), ...s } }));
 
   // Each source is fetched on its own; a failure keeps that source's cached copy and marks only it.
+  const claim = useRef(latestOnly());
   const run = useCallback(async (key: string, job: () => Promise<CacheRow>) => {
+    const newest = claim.current(key);
     mark(key, { busy: true });
     try {
       const row = await job();
+      if (!newest()) return;
+      await db.cache.put(row);
+      if (!newest()) return;
       setRows((prev) => ({ ...prev, [key]: row }));
       mark(key, { busy: false, failed: false, error: undefined });
     } catch (e) {
+      if (!newest()) return;
       mark(key, { busy: false, failed: true, error: e instanceof Error ? e.message : String(e) });
     }
   }, []);
@@ -146,7 +153,8 @@ export default function App() {
   // Everything below is worked out from the raw cached data each time the screen draws.
   const today = todayIn(TIMEZONE);
   const forecast = rows.forecast ?? null;
-  const f = useMemo(() => (forecast ? parseForecast(forecast.data) : null), [forecast]);
+  // A cached copy that cannot be read counts as no forecast, never as a blank app.
+  const f = useMemo(() => { try { return forecast ? parseForecast(forecast.data) : null; } catch { return null; } }, [forecast]);
   const weights = useMemo(() => (settings ? weightsOf(settings) : null), [settings?.weights]);
   const week = useMemo(() => (f && settings ? scoreWeek(f, today, DAYS_SHOWN, scheduleOf(settings), weights!) : []), [f, today, settings?.scheduleMode, settings?.shiftAnchor, settings?.workDays, weights]);
   const sfRow = rows[SPOT_FORECASTS] ?? null;
