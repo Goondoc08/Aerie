@@ -3,7 +3,7 @@ import fixtures from '../../fixtures.json';
 import { clock12 } from './dates';
 import { scoreWeek, type Forecast, type Hour, type TidePoint } from './scoring';
 import { SEED_SPOTS } from './spots';
-import { dayLow, feet, parseTides, tidesUrl } from './tides';
+import { covers, dayLow, feet, parseTides, tidesUrl } from './tides';
 import { bestBet, rankSpots, type TideMap } from './where';
 
 const tides: TidePoint[] = parseTides({
@@ -93,6 +93,17 @@ describe('spot list and best bet', () => {
     expect([b.row.spot.name, b.which, b.score]).toEqual(['Delores Fenwick Nature Center', 'evening', 94]);
     const t = bestBet(rows('2026-11-22'))!;
     expect([t.row.spot.name, t.which, t.score]).toEqual(['Texas City Dike', 'morning', 75]);
+  });
+  it('a tidal spot whose tide failed to load does not win the best bet by default', () => {
+    // Nov 17 evening: every spot is 94 before tides, and without tide data the dike would skip its tide points.
+    const day = { ...week.find((d) => d.date === '2026-11-17')!, morning: 80, evening: 80 };
+    const base = (s: { name: string }) => (s.name === 'Texas City Dike' ? { morning: 92, evening: 92 } : null);
+    expect(bestBet(rankSpots(SPOTS, day, '2026-11-17T17:24', {}, 45, { base }))!.row.spot.tidal).toBe(false);
+    const only = SPOTS.filter((s) => s.name === 'Texas City Dike');
+    expect(bestBet(rankSpots(only, day, '2026-11-17T17:24', {}, 45, { base }))!.score).toBe(92);
+  });
+  it('days past the end of saved tides are unknown, not "no low tide"', () => {
+    expect([covers(tides, '2026-11-17'), covers(tides, '2026-12-25'), covers(undefined, '2026-11-17')]).toEqual([true, false, false]);
   });
   it('best bet ignores spots beyond the max drive', () => {
     const t = bestBet(rows('2026-11-22', 35))!;

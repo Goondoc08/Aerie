@@ -35,6 +35,9 @@ export async function refreshTides(station: string): Promise<CacheRow> {
   return { source: tideKey(station), fetchedAt: Date.now(), data };
 }
 
+/** Whether the predictions reach this day; "no low tide" is only true when they do. */
+export const covers = (tides: TidePoint[] | undefined, date: string): tides is TidePoint[] => !!tides?.some((t) => dayOf(t.time) === date);
+
 /** The lowest low tide of the day, for the line on each card. */
 export function dayLow(tides: TidePoint[], date: string): TidePoint | null {
   return tides.filter((t) => t.type === 'L' && dayOf(t.time) === date).sort((a, b) => a.ft - b.ft)[0] ?? null;

@@ -1,8 +1,8 @@
 // "Where to go": each spot's score for both windows, and the best bet.
 import { temporaryBirds, type BirdGroup } from './birds';
-import { dayOf } from './dates';
 import { clamp, lowTideInWindow, tideAdjustment, type DayScore, type Over, type TidePoint } from './scoring';
 import type { Spot } from './spots';
+import { covers } from './tides';
 
 export type Which = 'morning' | 'evening';
 
@@ -65,7 +65,7 @@ export function rankSpots(spots: Spot[], day: DayScore, sunset: string, tides: T
     const base = own ?? { morning: day.morning, evening: day.evening };
     const all = spot.tidal && spot.stationId ? tides[spot.stationId] : undefined;
     // Only trust a station's tides for days its predictions actually cover.
-    const covered = all && all.some((t) => dayOf(t.time) === day.date) ? all : null;
+    const covered = covers(all, day.date) ? all : null;
     const here = spot.id != null ? birds.filter((b) => b.spotId === spot.id) : [];
     return {
       spot,
@@ -90,11 +90,15 @@ export function rankSpots(spots: Spot[], day: DayScore, sunset: string, tides: T
 
 export interface BestBet { row: SpotRow; which: Which; score: number }
 
-/** The in-range spot and unfinished window with the highest score; ties go to the shorter drive, then the morning. */
+/**
+ * The in-range spot and unfinished window with the highest score; ties go to the shorter drive, then the morning.
+ * A tidal spot whose tide is unknown has skipped the usual tide points, so it is only chosen when nothing else is in range.
+ */
 export function bestBet(rows: SpotRow[], over?: Over): BestBet | null {
   let best: BestBet | null = null;
-  for (const row of rows) {
-    if (!row.inRange) continue;
+  const inRange = rows.filter((r) => r.inRange);
+  const known = inRange.filter((r) => !r.tideMissing);
+  for (const row of known.length ? known : inRange) {
     for (const which of ['morning', 'evening'] as const) {
       if (over?.[which]) continue;
       const score = row[which].score;

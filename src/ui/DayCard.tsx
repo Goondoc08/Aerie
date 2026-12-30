@@ -5,7 +5,7 @@ import { clock12, daysBetween, hourOf, monthDay, shortClock, weekday } from '../
 import { pointKey } from '../lib/forecast';
 import { estimateDrive } from '../lib/geo';
 import { compass, dayWindows, morningHours, reason, type DayScore, type Hour } from '../lib/scoring';
-import { dayLow, feet } from '../lib/tides';
+import { covers, dayLow, feet } from '../lib/tides';
 import { placeOf } from '../lib/settings';
 import { clock, sunTimes } from '../lib/twilight';
 import { bestBet, rankSpots } from '../lib/where';
@@ -63,7 +63,7 @@ export function dayTimes(model: Model, date: string) {
 
 export const lowTideText = (model: Model, date: string) => {
   const tides = model.tides[TIDE.homeStation];
-  if (!tides) return 'not loaded';
+  if (!covers(tides, date)) return 'not loaded';
   const low = dayLow(tides, date);
   return low ? `${clock12(low.time)} · ${feet(low.ft)} ft` : 'none this day';
 };
@@ -113,7 +113,7 @@ export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; o
       {am.length > 0 && <HourTable hours={am} />}
       <Window name="Evening" score={day.evening} times={t.evening} over={day.over?.evening} />
       <dl className="kv">
-        <dt>Low tide</dt><dd>{lowTideText(model, day.date)}</dd>
+        <dt>Low tide, Galveston</dt><dd>{lowTideText(model, day.date)}</dd>
         {!day.shift && <>
           <dt>Best bet</dt>
           <dd className="bet">{bet ? <>{shortName(bet.row.spot.name)}, {bet.which} <Pill score={bet.score} small /></> : day.over?.evening ? 'Today is over' : 'No spots in range'}</dd>

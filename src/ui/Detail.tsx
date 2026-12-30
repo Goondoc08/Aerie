@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
 import type { Model, Status } from '../App';
-import { DRIVE, TIDE } from '../lib/config';
+import { DRIVE } from '../lib/config';
 import { birdNote, birdsApply, type BirdGroup, type Label } from '../lib/birds';
 import { clock12, daysBetween, hourOf, monthDay, weekday } from '../lib/dates';
-import { eveningHours, lowTideInWindow, morningHours, reason, type DayScore, type TidePoint } from '../lib/scoring';
-import { feet } from '../lib/tides';
+import { eveningHours, morningHours, reason, type DayScore, type TidePoint } from '../lib/scoring';
 import type { SpotRow, SpotWindow } from '../lib/where';
 import { BIRDCAST } from '../lib/config';
 import { migrationSeason } from '../lib/fronts';
@@ -13,7 +12,7 @@ import { verdictClass } from './Home';
 
 interface Props { model: Model; day: DayScore; notes: string[]; birdStatus?: Status; onBack: () => void; onMaxDrive: (min: number) => void }
 
-const lowText = (low: TidePoint | null) => (low ? `${clock12(low.time)} at ${feet(low.ft)} ft` : null);
+const lowText = (low: TidePoint | null) => (low ? `${clock12(low.time)} at ${low.ft.toFixed(2)} ft` : null);
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
 
 /** "AM: low 7:53 AM at 0.0 ft (+8)" */
@@ -31,9 +30,6 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
   const t = dayTimes(model, day.date);
   const am = morningHours(f, day.date);
   const pm = eveningHours(f, day.date, t.sun.sunset);
-  const tides = model.tides[TIDE.homeStation];
-  const amLow = tides ? lowTideInWindow(tides, day.date, 'morning', t.sun.sunset) : null;
-  const pmLow = tides ? lowTideInWindow(tides, day.date, 'evening', t.sun.sunset) : null;
   const maxDrive = model.settings.maxDrive;
   const list = spotRows(model, day);
   const far = list.filter((r) => !r.inRange).length;
@@ -52,8 +48,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
         <Tags tags={model.tags[day.date]} />
         {am.length > 0 && <HourTable hours={am} gusts />}
         <dl className="kv">
-          <dt>Low tide</dt><dd>{lowTideText(model, day.date)}</dd>
-          {tides && <><dt>Tidal spots</dt><dd>{amLow ? `low ${lowText(amLow)}, 5 to 11 AM` : 'no low tide 5 to 11 AM'}</dd></>}
+          <dt>Low tide, Galveston</dt><dd>{lowTideText(model, day.date)}</dd>
           {season && <><dt>{season} migration</dt><dd><a className="link" href={BIRDCAST.url} target="_blank" rel="noreferrer">BirdCast forecast ›</a></dd></>}
         </dl>
       </section>
@@ -62,10 +57,6 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
         <Window name="Evening" score={day.evening} times={t.evening} over={day.over?.evening} />
         <p className="why">{reason(pm, pmLabel, model.weights)}</p>
         {pm.length > 0 && <HourTable hours={pm} gusts />}
-        <dl className="kv">
-          <dt>Tidal spots</dt>
-          <dd>{!tides ? 'tide data not loaded' : pmLow ? `low tide ${lowText(pmLow)} before sunset` : 'no low tide before sunset'}</dd>
-        </dl>
       </section>
 
       <section className="panel">
