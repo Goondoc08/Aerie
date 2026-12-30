@@ -116,7 +116,7 @@ export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; o
       {am.length > 0 && <HourTable hours={am} />}
       <Window name="Evening" score={day.evening} times={t.evening} over={day.over?.evening} />
       <dl className="kv">
-        <dt>Low tide, Galveston</dt><dd>{lowTideText(model, day.date)}</dd>
+        <dt>Galveston low</dt><dd>{lowTideText(model, day.date)}</dd>
         {!day.shift && <>
           <dt>Best bet</dt>
           <dd className="bet">{bet ? <>{shortName(bet.row.spot.name)}, {bet.which} <Pill score={bet.score} small /></> : day.over?.evening ? 'Today is over' : 'No spots in range'}</dd>

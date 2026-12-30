@@ -49,7 +49,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
         <Tags tags={model.tags[day.date]} />
         {am.length > 0 && <HourTable hours={am} gusts />}
         <dl className="kv">
-          <dt>Low tide, Galveston</dt><dd>{lowTideText(model, day.date)}</dd>
+          <dt>Galveston low</dt><dd>{lowTideText(model, day.date)}</dd>
           {season && <><dt>{season} migration</dt><dd><a className="link" href={BIRDCAST.url} target="_blank" rel="noreferrer">BirdCast forecast ›</a></dd></>}
         </dl>
       </section>

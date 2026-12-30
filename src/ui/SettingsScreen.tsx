@@ -115,7 +115,7 @@ export function SettingsScreen({ settings, spots, rows, status, stations, sectio
           </label>
         </div>
         <fieldset className="sched">
-          <legend>Work days (darkened on the week)</legend>
+          <legend>Work days (dashed on the week)</legend>
           <label className="check"><input type="radio" name="sched" checked={mode === 'rotation'} onChange={() => setMode('rotation')} /> Rotation: {SHIFT.shiftDays} work days in every {SHIFT.cycleDays}</label>
           {mode === 'rotation' && (
             <label className="field" htmlFor="shift-anchor">First work day of a pair

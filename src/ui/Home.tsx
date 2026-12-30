@@ -85,7 +85,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
         </a>
       </header>
 
-      <div role="status">{notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}</div>
+      <div role="status" className="live">{notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}</div>
 
       {!f || week.length === 0 ? (
         <div className="empty">
@@ -114,7 +114,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
               );
             })}
           </div>
-          <div className="legend">Dots: morning, then evening · diamond: best open window{week.some((d) => d.shift) && ' · dashed: work day'}</div>
+          <div className="legend">Dots: morning, evening · diamond: best{week.some((d) => d.shift) && ' · dashed: work'}</div>
           <div className="car" ref={car} tabIndex={0} aria-label="Days, swipe left and right">
             {week.map((d) => <DayCard key={d.date} day={d} model={model} onOpen={() => onOpen(d.date)} />)}
           </div>
