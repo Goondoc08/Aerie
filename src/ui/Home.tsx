@@ -102,7 +102,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
               const mark = best?.date === d.date ? `, best ${best.which} of the week` : '';
               return (
                 <button key={d.date} className={`chip${d.shift ? ' shift' : ''}`} aria-pressed={i === sel}
-                  aria-label={`${weekday(d.date)} ${monthDay(d.date)}, morning ${d.over?.morning ? 'over' : verdictText(d.morning)}, evening ${d.over?.evening ? 'over' : verdictText(d.evening)}${mark}`}
+                  aria-label={`${weekday(d.date)} ${monthDay(d.date)}${d.shift ? ', work day' : ''}, morning ${d.over?.morning ? 'over' : verdictText(d.morning)}, evening ${d.over?.evening ? 'over' : verdictText(d.evening)}${mark}`}
                   onClick={() => { setSel(i); center(i, true); }}>
                   <span className="wd">{weekday(d.date)}</span>
                   <span className="dn">{dayNumber(d.date)}</span>
@@ -114,6 +114,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
               );
             })}
           </div>
+          <div className="legend">Dots: morning, then evening · diamond: best open window{week.some((d) => d.shift) && ' · dashed: work day'}</div>
           <div className="car" ref={car} tabIndex={0} aria-label="Days, swipe left and right">
             {week.map((d) => <DayCard key={d.date} day={d} model={model} onOpen={() => onOpen(d.date)} />)}
           </div>

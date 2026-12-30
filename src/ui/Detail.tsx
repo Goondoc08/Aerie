@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Model, Status } from '../App';
 import { DRIVE } from '../lib/config';
 import { birdNote, birdsApply, type BirdGroup, type Label } from '../lib/birds';
@@ -25,7 +25,8 @@ function tideNote(r: SpotRow): string | null {
 }
 
 export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Props) {
-  useEffect(() => { window.scrollTo(0, 0); }, [day.date]);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { window.scrollTo(0, 0); title.current?.focus({ preventScroll: true }); }, [day.date]);
   const f = model.forecast!;
   const t = dayTimes(model, day.date);
   const am = morningHours(f, day.date);
@@ -41,7 +42,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
       <button className="back" type="button" onClick={onBack}>‹ All days</button>
 
       <section className={`dhead v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`}>
-        <div className="date">{weekday(day.date)} {monthDay(day.date)}<small>Forecast: {day.confidence}</small></div>
+        <h1 className="date" ref={title} tabIndex={-1}>{weekday(day.date)} {monthDay(day.date)}<small>{day.shift && 'Work day · '}Forecast: {day.confidence}</small></h1>
         {notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
         <p className="why">{reason(am, '7', model.weights)}</p>
@@ -76,7 +77,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
             const note = tideNote(r);
             return (
               <div key={r.spot.id ?? `${r.temp ? 'bird' : 'hotspot'}:${r.spot.lat},${r.spot.lng}`} className={`spot${r.inRange ? '' : ' far'}`}>
-                <div className="n">{r.spot.name}<small>{r.spot.type} · {r.driveEstimated ? '~' : ''}{r.spot.driveMin} min{model.spotForecasts.size > 0 && !r.ownForecast ? ' · main forecast' : ''}</small></div>
+                <div className="n">{r.spot.name}<small>{r.spot.type} · {r.driveEstimated ? '~' : ''}{r.spot.driveMin} min{model.spotForecasts.size > 0 && !r.ownForecast ? ' · main forecast' : ''}{r.inRange ? '' : ' · too far'}</small></div>
                 {(note || r.bird || r.watch) && (
                   <div className="note">
                     {r.bird && <span className="tag front">{r.bird.comName} reported</span>}
@@ -92,7 +93,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
             );
           })}
         </div>
-        {far > 0 && <div className="sub" style={{ marginTop: 6 }}>{far} faded spot{far > 1 ? 's are' : ' is'} beyond {maxDrive} min</div>}
+        {far > 0 && <div className="sub" style={{ marginTop: 6 }}>{far} spot{far > 1 ? 's' : ''} beyond your {maxDrive} min limit, never picked as best bet</div>}
       </section>
 
       <BirdsPanel model={model} day={day} status={birdStatus} />

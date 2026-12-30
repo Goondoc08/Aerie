@@ -106,10 +106,10 @@ export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; o
   const bet = day.shift ? null : bestBet(spotRows(model, day), day.over);
   const nb = birdCount(model, day);
   return (
-    <article className={`card v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`} tabIndex={0}
-      aria-label={`${weekday(day.date)} ${monthDay(day.date)}, open details`}
-      onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
-      <div className="date">{weekday(day.date)} {monthDay(day.date)}</div>
+    <div className={`card v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`} tabIndex={0}
+      role="button" aria-label={`${weekday(day.date)} ${monthDay(day.date)}${day.shift ? ', work day' : ''}, morning ${day.over?.morning ? 'over' : verdictText(day.morning)}, evening ${day.over?.evening ? 'over' : verdictText(day.evening)}, open details`}
+      onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}>
+      <div className="date">{weekday(day.date)} {monthDay(day.date)}{day.shift && <small>Work day</small>}</div>
       <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
       <p className="why">{reason(am, '7', model.weights)}</p>
       <Tags tags={model.tags[day.date]} />
@@ -127,6 +127,6 @@ export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; o
         <span className="conf">Forecast: {day.confidence}</span>
         <span className="more" aria-hidden="true">Details ›</span>
       </div>
-    </article>
+    </div>
   );
 }
