@@ -73,8 +73,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
         <div>
           <h1>Aerie</h1>
           <div className="sub">
-            {settings.homeName}
-            {notes.map((n) => <span key={n}> · <span className="stale">{n}</span></span>)}
+            {settings.visit ? null : settings.homeName}
           </div>
           <PlaceBar settings={settings} onVisit={onVisit} />
         </div>
@@ -85,6 +84,8 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
           </svg>
         </a>
       </header>
+
+      <div role="status">{notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}</div>
 
       {!f || week.length === 0 ? (
         <div className="empty">

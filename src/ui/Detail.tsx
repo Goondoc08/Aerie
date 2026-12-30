@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { Model } from '../App';
+import type { Model, Status } from '../App';
 import { DRIVE, TIDE } from '../lib/config';
 import { birdNote, birdsApply, type BirdGroup, type Label } from '../lib/birds';
 import { clock12, daysBetween, hourOf, monthDay, weekday } from '../lib/dates';
@@ -11,7 +11,7 @@ import { migrationSeason } from '../lib/fronts';
 import { dayTimes, HourTable, lowTideText, Pill, spotRows, Tags, Window } from './DayCard';
 import { verdictClass } from './Home';
 
-interface Props { model: Model; day: DayScore; onBack: () => void; onMaxDrive: (min: number) => void }
+interface Props { model: Model; day: DayScore; notes: string[]; birdStatus?: Status; onBack: () => void; onMaxDrive: (min: number) => void }
 
 const lowText = (low: TidePoint | null) => (low ? `${clock12(low.time)} at ${feet(low.ft)} ft` : null);
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
@@ -25,7 +25,7 @@ function tideNote(r: SpotRow): string | null {
   return `${part('AM', r.morning)} · ${part('PM', r.evening)}`;
 }
 
-export function Detail({ model, day, onBack, onMaxDrive }: Props) {
+export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Props) {
   useEffect(() => { window.scrollTo(0, 0); }, [day.date]);
   const f = model.forecast!;
   const t = dayTimes(model, day.date);
@@ -46,6 +46,7 @@ export function Detail({ model, day, onBack, onMaxDrive }: Props) {
 
       <section className={`dhead v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`}>
         <div className="date">{weekday(day.date)} {monthDay(day.date)}<small>Forecast: {day.confidence}</small></div>
+        {notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
         <p className="why">{reason(am, '7', model.weights)}</p>
         <Tags tags={model.tags[day.date]} />
@@ -103,14 +104,14 @@ export function Detail({ model, day, onBack, onMaxDrive }: Props) {
         {far > 0 && <div className="sub" style={{ marginTop: 6 }}>{far} faded spot{far > 1 ? 's are' : ' is'} beyond {maxDrive} min</div>}
       </section>
 
-      <BirdsPanel model={model} day={day} />
+      <BirdsPanel model={model} day={day} status={birdStatus} />
     </div>
   );
 }
 
 const LABEL_CLASS: Record<Label, string> = { Lingering: 'go', Returning: 'ok', Confirmed: 'ok', Watch: 'warn' };
 
-function BirdsPanel({ model, day }: { model: Model; day: DayScore }) {
+function BirdsPanel({ model, day, status }: { model: Model; day: DayScore; status?: Status }) {
   const { settings, birds, birdRow } = model;
   const maxDrive = settings.maxDrive;
   const applies = birdsApply(daysBetween(model.today, day.date));
@@ -130,7 +131,7 @@ function BirdsPanel({ model, day }: { model: Model; day: DayScore }) {
       {!settings.ebirdKey ? (
         <div className="sub">Add your eBird key in <a className="link" href="#settings">Settings</a> to see unusual birds.</div>
       ) : !birds ? (
-        <div className="sub">Sightings have not loaded yet.</div>
+        <div className="sub">{status?.failed ? `Sightings could not be loaded: ${status.error}.` : 'Sightings are loading.'}</div>
       ) : (
         <>
           <div className="spots">

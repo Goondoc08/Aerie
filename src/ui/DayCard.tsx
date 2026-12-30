@@ -6,6 +6,7 @@ import { pointKey } from '../lib/forecast';
 import { estimateDrive } from '../lib/geo';
 import { compass, dayWindows, morningHours, reason, type DayScore, type Hour } from '../lib/scoring';
 import { dayLow, feet } from '../lib/tides';
+import { placeOf } from '../lib/settings';
 import { clock, sunTimes } from '../lib/twilight';
 import { bestBet, rankSpots } from '../lib/where';
 import { verdictClass, verdictText } from './Home';
@@ -51,7 +52,8 @@ export function Window({ name, times, score, over }: { name: string; times: stri
 /** Morning and evening time lines, shared by the card and the detail page. */
 export function dayTimes(model: Model, date: string) {
   const sun = model.forecast!.days.find((d) => d.date === date)!;
-  const light = sunTimes(date, model.settings.lat, model.settings.lng);
+  const at = placeOf(model.settings); // the same place the forecast's sunrise and sunset are for
+  const light = sunTimes(date, at.lat, at.lng);
   return {
     sun,
     morning: `first light ${bare(clock(light.firstLight, TIMEZONE))} · sunrise ${shortClock(sun.sunrise)}`,

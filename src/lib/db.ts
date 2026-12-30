@@ -8,6 +8,8 @@ export interface CacheRow {
   data: unknown;
   lat?: number;
   lng?: number;
+  /** Name of the place a forecast was fetched for. */
+  place?: string;
 }
 export interface SettingRow { key: string; value: unknown }
 
