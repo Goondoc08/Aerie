@@ -1,7 +1,10 @@
-import { TIMEZONE } from './config';
+import { FRONT, TIMEZONE } from './config';
 import { db, type CacheRow } from './db';
 
 const FIELDS = ['temperature_2m', 'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m', 'cloud_cover', 'precipitation_probability'];
+
+/** A front up to lookAheadDays back can still mark today, and spotting it needs the afternoon before it too. */
+export const PAST_DAYS = FRONT.lookAheadDays + 1;
 
 /** One location, or several comma-separated (Open-Meteo then answers with a list, in the same order). */
 export function forecastUrl(lat: number | string, lng: number | string): string {
@@ -10,7 +13,7 @@ export function forecastUrl(lat: number | string, lng: number | string): string 
     hourly: FIELDS.join(','), daily: 'sunrise,sunset',
     temperature_unit: 'fahrenheit', wind_speed_unit: 'mph',
     timezone: TIMEZONE, timeformat: 'unixtime', forecast_days: '10',
-    past_days: '1', // yesterday too, so a front that passed overnight still tags this morning
+    past_days: String(PAST_DAYS),
   });
   return `https://api.open-meteo.com/v1/forecast?${q}`;
 }

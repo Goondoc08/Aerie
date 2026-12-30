@@ -14,7 +14,7 @@ describe('per-spot forecasts', () => {
   it('asks Open-Meteo for several places in one request', () => {
     const u = new URL(forecastUrl('29.5456,29.3903', '-95.3088,-94.8861'));
     expect(u.searchParams.get('latitude')).toBe('29.5456,29.3903');
-    expect(u.searchParams.get('past_days')).toBe('1');
+    expect(u.searchParams.get('past_days')).toBe('4');
   });
   it('spots about a kilometre apart share a forecast key', () => {
     expect(pointKey({ lat: 29.5456, lng: -95.3088 })).toBe(pointKey({ lat: 29.5462, lng: -95.3091 }));
