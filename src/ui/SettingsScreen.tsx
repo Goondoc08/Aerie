@@ -75,7 +75,7 @@ export function SettingsScreen({ settings, spots, rows, status, stations, sectio
     const d = Math.round(Number(drive) / DRIVE.step) * DRIVE.step;
     if (!inRange(drive, DRIVE.min, DRIVE.max)) return setMsg({ ok: false, text: `Max drive must be from ${DRIVE.min} to ${DRIVE.max} minutes.` });
     // A new ZIP typed but not looked up would save the ZIP and leave home where it was.
-    if (zip.trim() && zip.trim() !== settings.homeZip && zip.trim() !== found) return setMsg({ ok: false, text: 'Not saved. Tap Look up to find the new ZIP first.' });
+    if (zip.trim() && zip.trim() !== found) return setMsg({ ok: false, text: 'Not saved. Tap Look up to find the new ZIP first.' });
     const moved = Number(lat) !== settings.lat || Number(lng) !== settings.lng;
     await onSave({ homeName: name.trim() || 'Home', homeZip: zip.trim(), lat: Number(lat), lng: Number(lng), scheduleMode: mode, shiftAnchor: anchor, workDays, maxDrive: d });
     setDrive(String(d));

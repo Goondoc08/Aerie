@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eveningHours, reason, scoreWeek, scoreWindow, type DayScore, type Forecast, type Hour } from './scoring';
+import { isClearMorning } from './fronts';
 import { SEED_SPOTS } from './spots';
 import { rankSpots } from './where';
 
@@ -24,6 +25,17 @@ describe('missing hours are never read as calm, clear weather', () => {
     const all = f(Array.from({ length: 24 }, (_, h) => hour(h)));
     const at = (sunset: string) => eveningHours(all, D, `${D}T${sunset}`).map((h) => Number(h.time.slice(11, 13)));
     expect([at('17:24'), at('20:00'), at('20:01')]).toEqual([[15, 16, 17], [17, 18, 19], [18, 19, 20]]);
+  });
+  it('a blank morning after a front is not the first clear one', () => {
+    expect(isClearMorning(f([7, 8, 9, 10].map((h) => hour(h))), D)).toBe(true);
+    expect(isClearMorning(f([7, 8, 9, 10].map((h) => hour(h, blank))), D)).toBe(false);
+    expect(isClearMorning(f([hour(7)]), D)).toBe(false);
+  });
+  it('a tidal spot without a score still shows its real low tide', () => {
+    const day: DayScore = { date: D, shift: false, morning: null, evening: 70, confidence: 'sharp' };
+    const spot = SEED_SPOTS.find((s) => s.tidal)!;
+    const [r] = rankSpots([spot], day, `${D}T17:24`, { [spot.stationId!]: [{ time: `${D} 08:00`, ft: 0.1, type: 'L' }] }, 45);
+    expect(r.morning).toMatchObject({ score: null, low: { ft: 0.1 } });
   });
   it('a spot with a gap in its own forecast falls back to the main one', () => {
     const day: DayScore = { date: D, shift: false, morning: 90, evening: 70, confidence: 'sharp' };

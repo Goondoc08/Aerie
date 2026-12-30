@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bestOpenWindow, scoreWeek, trustLimits, windowsOver, type Forecast, type Hour } from './scoring';
+import { SCORING } from './config';
+import { bestOpenWindow, scoreWeek, trustLimits, weekFrom, windowsOver, type Forecast, type Hour } from './scoring';
 import { SEED_SPOTS } from './spots';
 import { bestBet, rankSpots } from './where';
 
@@ -27,6 +28,14 @@ describe('finished windows', () => {
     const rows = rankSpots(SEED_SPOTS, day, f.days[0].sunset, {}, 45);
     expect(bestBet(rows, day.over)?.which).toBe('evening');
     expect(bestBet(rows, { morning: true, evening: true })).toBeNull();
+  });
+});
+
+describe('the week on screen', () => {
+  it('knows the time of day and how old its forecast is', () => {
+    const wk = weekFrom(f, Date.parse('2026-11-12T18:00:00Z'), '2026-11-17T19:30', none, SCORING);
+    expect(wk[0]).toMatchObject({ date: DATES[0], over: { morning: true, evening: true }, confidence: 'rough' }); // day 6
+    expect(bestOpenWindow(wk)!.date).toBe(DATES[1]);
   });
 });
 

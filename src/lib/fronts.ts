@@ -1,6 +1,6 @@
-import { BIRDCAST, FRONT } from './config';
+import { BIRDCAST, FRONT, WINDOWS } from './config';
 import { addDays, dayOf, hourOf } from './dates';
-import { morningHours, type Forecast, type Hour } from './scoring';
+import { morningHours, whole, type Forecast, type Hour } from './scoring';
 
 const inNorth = (deg: number) => deg != null && (deg >= FRONT.northFrom || deg <= FRONT.northTo);
 /** Smallest angle between two directions. */
@@ -31,7 +31,7 @@ export function isFrontDay(f: Forecast, date: string): boolean {
 
 export function isClearMorning(f: Forecast, date: string): boolean {
   const am = morningHours(f, date);
-  if (am.length === 0) return false;
+  if (am.length < WINDOWS.morningHours.length || !am.every(whole)) return false;
   return avg(am.map((h) => h.wind)) <= FRONT.clearMaxWind
     && avg(am.map((h) => h.cloud)) < FRONT.clearMaxCloud
     && Math.max(...am.map((h) => h.rain)) < FRONT.clearMaxRain;

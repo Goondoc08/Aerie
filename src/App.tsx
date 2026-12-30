@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DAYS_SHOWN, REFRESH_HOURS, TIDE, TIMEZONE } from './lib/config';
+import { REFRESH_HOURS, TIDE, TIMEZONE } from './lib/config';
 import { db, type CacheRow } from './lib/db';
 import { HOTSPOTS, HOTSPOTS_VISIT, rankHotspots, refreshHotspots } from './lib/hotspots';
 import { analyseBirds, refreshBirds, type BirdGroup, type Report } from './lib/birds';
-import { dayId, dayOf, nowIn, todayIn } from './lib/dates';
+import { dayId, dayOf, nowIn } from './lib/dates';
 import { pointKey, refreshForecast, refreshSpotForecasts, SPOT_FORECASTS } from './lib/forecast';
 import { frontTags } from './lib/fronts';
 import { latestOnly } from './lib/net';
 import { near, notesFor } from './lib/notes';
-import { bestOpenWindow, parseForecast, scoreWeek, type Forecast } from './lib/scoring';
+import { bestOpenWindow, parseForecast, weekFrom, type Forecast } from './lib/scoring';
 import { loadSettings, placeOf, saveSettings, scheduleOf, weightsOf, type Place, type Settings } from './lib/settings';
 import type { Spot } from './lib/spots';
 import { parseTides, refreshTides, tideKey } from './lib/tides';
@@ -25,14 +25,18 @@ const loadForecast = async (at: { name: string; lat: number; lng: number }): Pro
 /** Visit hotspots shown in Where to go. */
 const VISIT_HOTSPOTS = 5;
 const useHash = () => {
-  // The page before this one inside the app, or null when this is the first.
-  const [{ hash, cameFrom }, setAt] = useState<{ hash: string; cameFrom: string | null }>({ hash: location.hash.slice(1), cameFrom: null });
+  const [hash, setHash] = useState(location.hash.slice(1));
   useEffect(() => {
-    const on = () => setAt((was) => ({ hash: location.hash.slice(1), cameFrom: was.hash }));
+    // Mark each history entry: only those opened from inside the app have an app page behind them.
+    if (history.state == null) history.replaceState({ inApp: false }, '');
+    const on = () => {
+      if (history.state == null) history.replaceState({ inApp: true }, '');
+      setHash(location.hash.slice(1));
+    };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
-  return { hash, cameFrom };
+  return hash;
 };
 
 /** Every station the app needs: the card's station plus each tidal spot's. */
@@ -43,7 +47,7 @@ export interface Status { busy: boolean; failed: boolean; error?: string }
 export type Sources = Record<string, Status>;
 
 export default function App() {
-  const { hash, cameFrom } = useHash();
+  const hash = useHash();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [spots, setSpots] = useState<Spot[]>([]);
   const [rows, setRows] = useState<Record<string, CacheRow>>({});
@@ -59,9 +63,13 @@ export default function App() {
 
   // Each source is fetched on its own; a failure keeps that source's cached copy and marks only it.
   const claim = useRef(latestOnly());
-  const run = useCallback(async (key: string, job: () => Promise<CacheRow>) => {
+  /** What each source is being fetched for right now, so an automatic refresh does not start a second copy. */
+  const flying = useRef(new Map<string, string>());
+  const run = useCallback(async (key: string, job: () => Promise<CacheRow>, what = '') => {
     const newest = claim.current(key);
-    mark(key, { busy: true });
+    flying.current.set(key, what);
+    // An old failure says nothing about this try; it must not read as "could not be loaded" while loading.
+    mark(key, { busy: true, failed: false, error: undefined });
     try {
       const row = await job();
       if (!newest()) return;
@@ -72,46 +80,60 @@ export default function App() {
     } catch (e) {
       if (!newest()) return;
       mark(key, { busy: false, failed: true, error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (newest()) flying.current.delete(key);
     }
   }, []);
 
   const refreshAll = useCallback((s: Settings, sp: Spot[], cached: Record<string, CacheRow>, force: boolean) => {
     const at = placeOf(s);
+    const place = `${at.lat},${at.lng}`;
+    const start = (key: string, what: string, job: () => Promise<CacheRow>) => {
+      if (force || flying.current.get(key) !== what) run(key, job, what);
+    };
     const f = cached.forecast;
     if (force || !near(f, at) || Date.now() - f.fetchedAt > REFRESH_HOURS.forecast * HOUR) {
-      run('forecast', () => loadForecast(at));
+      start('forecast', place, () => loadForecast(at));
     }
     for (const st of stationsFor(sp)) {
       const key = tideKey(st), t = cached[key];
-      if (force || !t || Date.now() - t.fetchedAt > REFRESH_HOURS.tides * HOUR) run(key, () => refreshTides(st));
+      if (force || !t || Date.now() - t.fetchedAt > REFRESH_HOURS.tides * HOUR) start(key, '', () => refreshTides(st));
     }
     // Every spot's own forecast, in one request; refetched when old or when the spot list moves.
     const sf = cached[SPOT_FORECASTS];
     const want = [...new Set(sp.map(pointKey))].sort().join('|');
     const have = sf ? [...((sf.data as { keys: string[] }).keys ?? [])].sort().join('|') : '';
     if (sp.length && (force || !sf || want !== have || Date.now() - sf.fetchedAt > REFRESH_HOURS.forecast * HOUR)) {
-      run(SPOT_FORECASTS, () => refreshSpotForecasts(sp));
+      start(SPOT_FORECASTS, want, () => refreshSpotForecasts(sp));
     }
     const b = cached.birds;
     if (s.ebirdKey && (force || !near(b, at) || Date.now() - b.fetchedAt > REFRESH_HOURS.birds * HOUR)) {
-      run('birds', () => refreshBirds(at.lat, at.lng, s.ebirdKey));
+      start('birds', `${place},${s.ebirdKey}`, () => refreshBirds(at.lat, at.lng, s.ebirdKey));
     }
     // While visiting, the busiest eBird hotspots near that place join Where to go.
     const hv = cached[HOTSPOTS_VISIT];
     if (s.visit && s.ebirdKey && (force || !near(hv, at) || Date.now() - hv.fetchedAt > 24 * HOUR)) {
-      run(HOTSPOTS_VISIT, () => refreshHotspots(at.lat, at.lng, s.ebirdKey, HOTSPOTS_VISIT));
+      start(HOTSPOTS_VISIT, `${place},${s.ebirdKey}`, () => refreshHotspots(at.lat, at.lng, s.ebirdKey, HOTSPOTS_VISIT));
     }
   }, [run]);
+
+  // The newest settings, so a slow ZIP lookup finishing late cannot undo a change made meanwhile.
+  const latest = useRef<Settings | null>(null);
+  const edits = useRef(0);
+  useEffect(() => { latest.current = settings; }, [settings]);
 
   // Show whatever is cached straight away, then refresh anything old.
   useEffect(() => {
     let live = true;
     const check = async () => {
+      const before = edits.current;
       const read = await Promise.all([loadSettings(), db.spots.toArray(), db.cache.toArray()]).catch(() => null);
       if (!live) return;
       setNoStorage(!read);
       if (!read) return;
-      const [s, sp, cache] = read;
+      const [stored, sp, cache] = read;
+      // A setting changed while this was reading is newer than what was read.
+      const s = edits.current === before || !latest.current ? stored : latest.current;
       const cached = Object.fromEntries(cache.map((r) => [r.source, r]));
       setSettings(s);
       setSpots(sp);
@@ -138,22 +160,21 @@ export default function App() {
     };
   }, [refreshAll]);
 
-  // The newest settings, so a slow ZIP lookup finishing late cannot undo a change made meanwhile.
-  const latest = useRef<Settings | null>(null);
-  useEffect(() => { latest.current = settings; }, [settings]);
   const update = async (patch: Partial<Settings>) => {
     const settings = latest.current;
     if (!settings) return;
     const next = { ...settings, ...patch };
     latest.current = next;
+    edits.current++;
     setSettings(next);
     await saveSettings(patch);
     const was = placeOf(settings), at = placeOf(next);
     const moved = was.lat !== at.lat || was.lng !== at.lng;
-    if (moved) run('forecast', () => loadForecast(at));
-    if (next.ebirdKey && (moved || next.ebirdKey !== settings.ebirdKey)) run('birds', () => refreshBirds(at.lat, at.lng, next.ebirdKey));
+    const place = `${at.lat},${at.lng}`, keyed = `${place},${next.ebirdKey}`;
+    if (moved) run('forecast', () => loadForecast(at), place);
+    if (next.ebirdKey && (moved || next.ebirdKey !== settings.ebirdKey)) run('birds', () => refreshBirds(at.lat, at.lng, next.ebirdKey), keyed);
     if (next.visit && next.ebirdKey && (moved || !near(rows[HOTSPOTS_VISIT], at))) {
-      run(HOTSPOTS_VISIT, () => refreshHotspots(at.lat, at.lng, next.ebirdKey, HOTSPOTS_VISIT));
+      run(HOTSPOTS_VISIT, () => refreshHotspots(at.lat, at.lng, next.ebirdKey, HOTSPOTS_VISIT), keyed);
     }
   };
 
@@ -177,7 +198,7 @@ export default function App() {
   // A cached copy that cannot be read counts as no forecast, never as a blank app.
   const f = useMemo(() => { try { return forecast ? parseForecast(forecast.data) : null; } catch { return null; } }, [forecast]);
   const weights = useMemo(() => (settings ? weightsOf(settings) : null), [settings?.weights]);
-  const week = useMemo(() => (f && settings ? scoreWeek(f, today, DAYS_SHOWN, scheduleOf(settings), weights!, { now, fetchedDay: todayIn(TIMEZONE, new Date(forecast!.fetchedAt)) }) : []), [f, today, now, forecast, settings?.scheduleMode, settings?.shiftAnchor, settings?.workDays, weights]);
+  const week = useMemo(() => (f && settings ? weekFrom(f, forecast!.fetchedAt, now, scheduleOf(settings), weights!) : []), [f, today, now, forecast, settings?.scheduleMode, settings?.shiftAnchor, settings?.workDays, weights]);
   const sfRow = rows[SPOT_FORECASTS] ?? null;
   const spotForecasts = useMemo(() => {
     const m = new Map<string, Forecast>();
@@ -234,7 +255,7 @@ export default function App() {
       <div className="wrap">
         {!loaded || !settings ? (noStorage && <p className="empty">Aerie cannot use this browser's storage, so it cannot start. Close private browsing or free some space, then open it again.</p>) : hash.split('/')[0] === 'settings' ? (
           <SettingsScreen settings={settings} spots={spots} rows={rows} status={status} stations={stationsFor(spots)}
-            section={hash.split('/')[1]} onBack={() => { if (cameFrom != null) history.back(); else location.hash = ''; }}
+            section={hash.split('/')[1]} onBack={() => { if (history.state?.inApp) history.back(); else location.hash = ''; }}
             onSave={update} onSpotsChanged={reloadSpots}
             onRefresh={(key) => key === 'forecast' ? run(key, () => loadForecast(here!))
               : key === SPOT_FORECASTS ? run(key, () => refreshSpotForecasts(spots))
@@ -255,7 +276,7 @@ export default function App() {
 export type Model = {
   settings: Settings;
   forecast: ReturnType<typeof parseForecast> | null;
-  week: ReturnType<typeof scoreWeek>;
+  week: ReturnType<typeof weekFrom>;
   best: ReturnType<typeof bestOpenWindow>;
   spots: Spot[];
   tides: TideMap;

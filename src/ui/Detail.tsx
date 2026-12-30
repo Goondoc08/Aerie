@@ -7,8 +7,7 @@ import { confidenceText, eveningHours, morningHours, reason, type DayScore, type
 import type { SpotRow, SpotWindow } from '../lib/where';
 import { BIRDCAST } from '../lib/config';
 import { migrationSeason } from '../lib/fronts';
-import { dayTimes, HourTable, lowTideText, Pill, spotRows, Tags, Window } from './DayCard';
-import { verdictClass } from './Home';
+import { dayClass, dayTimes, HourTable, lowTideText, Pill, spotRows, Tags, Window } from './DayCard';
 
 interface Props { model: Model; day: DayScore; notes: string[]; birdStatus?: Status; onBack: () => void; onMaxDrive: (min: number) => void }
 
@@ -20,7 +19,7 @@ function tideNote(r: SpotRow): string | null {
   if (!r.spot.tidal) return null;
   if (r.tideMissing) return 'Tide data not loaded; scores ignore the tide.';
   const part = (name: string, w: SpotWindow) =>
-    `${name}: ${w.low ? `low ${lowText(w.low)}` : 'no low tide'} (${signed(w.adj)})`;
+    `${name}: ${w.low ? `low ${lowText(w.low)}` : 'no low tide'}${w.score == null ? '' : ` (${signed(w.adj)})`}`;
   return `${part('AM', r.morning)} · ${part('PM', r.evening)}`;
 }
 
@@ -41,7 +40,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
     <div className="detail">
       <button className="back" type="button" onClick={onBack}>‹ All days</button>
 
-      <section className={`dhead v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`}>
+      <section className={`dhead v-${dayClass(day)}${day.shift ? ' shift' : ''}`}>
         <h1 className="date" ref={title} tabIndex={-1}>{weekday(day.date)} {monthDay(day.date)}<small>{day.shift && 'Work day · '}Forecast: {confidenceText(day.confidence)}</small></h1>
         {notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
@@ -112,7 +111,7 @@ function BirdsPanel({ model, day, status }: { model: Model; day: DayScore; statu
   const md = (d: string) => monthDay(d);
   const row = (b: BirdGroup) => (
     <div key={b.key} className={`spot${b.driveMin <= maxDrive ? '' : ' far'}`}>
-      <div className="n">{b.comName}<small>{b.locName} · {b.driveEstimated ? '~' : ''}{b.driveMin} min</small></div>
+      <div className="n">{b.comName}<small>{b.locName} · {b.driveEstimated ? '~' : ''}{b.driveMin} min{b.driveMin <= maxDrive ? '' : ' · too far'}</small></div>
       <div className="note">{birdNote(b)}</div>
       <span className={`pill ${LABEL_CLASS[b.label]}`}>{b.label}</span>
     </div>

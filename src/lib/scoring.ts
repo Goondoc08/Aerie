@@ -1,4 +1,4 @@
-import { CONFIDENCE, SCORING, TIDE, TIMEZONE, VERDICTS, WINDOWS, type VerdictWord, type Weights } from './config';
+import { CONFIDENCE, DAYS_SHOWN, SCORING, TIDE, TIMEZONE, VERDICTS, WINDOWS, type VerdictWord, type Weights } from './config';
 import { dayOf, daysBetween, hourOf, localStamp, minutesOf } from './dates';
 import { isWorkDay, type Schedule } from './shifts';
 
@@ -54,7 +54,7 @@ export function eveningHours(f: Forecast, date: string, sunset: string): Hour[] 
 }
 
 /** True when every value the score needs is there. */
-const whole = (h: Hour) => [h.wind, h.gust, h.cloud, h.rain].every((v) => v != null);
+export const whole = (h: Hour) => [h.wind, h.gust, h.cloud, h.rain].every((v) => v != null);
 
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -166,6 +166,10 @@ function scoreDay(f: Forecast, date: string, sunset: string, w: Weights) {
     evening: pm.length < WINDOWS.eveningHourCount ? null : scoreWindow(pm, w),
   };
 }
+
+/** The week on screen: today onwards at `now`, with finished windows marked and trust counted from when it was fetched. */
+export const weekFrom = (f: Forecast, fetchedAt: number, now: string, schedule: Schedule, w: Weights): DayScore[] =>
+  scoreWeek(f, dayOf(now), DAYS_SHOWN, schedule, w, { now, fetchedDay: dayOf(stamp(new Date(fetchedAt))) });
 
 /** Window scores for one day from a forecast (used for a spot's own forecast). */
 export function dayWindows(f: Forecast, date: string, w: Weights = SCORING): { morning: number | null; evening: number | null } | null {

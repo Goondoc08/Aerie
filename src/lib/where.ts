@@ -48,8 +48,9 @@ export interface SpotOptions {
 export const TEMP_TYPE = 'temporary, while the bird keeps being reported';
 
 function windowFor(spot: Spot, base: number | null, tides: TidePoint[] | null, date: string, which: Which, sunset: string): SpotWindow {
-  if (!spot.tidal || !tides || base == null) return { score: base, low: null, adj: 0 };
+  if (!spot.tidal || !tides) return { score: base, low: null, adj: 0 };
   const low = lowTideInWindow(tides, date, which, sunset);
+  if (base == null) return { score: null, low, adj: 0 };
   const adj = tideAdjustment(low);
   return { score: clamp(base + adj), low, adj };
 }

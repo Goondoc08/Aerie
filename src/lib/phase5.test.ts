@@ -15,6 +15,7 @@ describe('per-spot forecasts', () => {
     const u = new URL(forecastUrl('29.5456,29.3903', '-95.3088,-94.8861'));
     expect(u.searchParams.get('latitude')).toBe('29.5456,29.3903');
     expect(u.searchParams.get('past_days')).toBe('4');
+    expect(u.searchParams.get('timeformat')).toBe('unixtime'); // text times are an hour out past a clock change
   });
   it('spots about a kilometre apart share a forecast key', () => {
     expect(pointKey({ lat: 29.5456, lng: -95.3088 })).toBe(pointKey({ lat: 29.5462, lng: -95.3091 }));

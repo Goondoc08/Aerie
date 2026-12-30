@@ -98,17 +98,19 @@ export function Tags({ tags }: { tags?: string[] }) {
   return <div className="tags">{tags.map((t) => <span key={t} className="tag front">{t}</span>)}</div>;
 }
 
+/** The day's colour: its morning, or its evening once the morning is over. */
+export const dayClass = (day: DayScore) => (day.over?.evening ? 'none' : verdictClass(day.over?.morning ? day.evening : day.morning));
+
 export const shortName = (name: string) => name.replace(/ (Nature Center|State Park|Neotropical Bird Sanctuary)$/, '');
 
 export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; onOpen: () => void }) {
   const t = dayTimes(model, day.date);
   const am = morningHours(model.forecast!, day.date);
-  const bet = day.shift ? null : bestBet(spotRows(model, day), day.over);
+  const rows = day.shift ? [] : spotRows(model, day);
+  const bet = bestBet(rows, day.over);
   const nb = birdCount(model, day);
   return (
-    <div className={`card v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`} tabIndex={0}
-      role="button" aria-label={`${weekday(day.date)} ${monthDay(day.date)}${day.shift ? ', work day' : ''}, morning ${day.over?.morning ? 'over' : verdictText(day.morning)}, evening ${day.over?.evening ? 'over' : verdictText(day.evening)}, open details`}
-      onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}>
+    <article className={`card v-${dayClass(day)}${day.shift ? ' shift' : ''}`} onClick={onOpen}>
       <div className="date">{weekday(day.date)} {monthDay(day.date)}{day.shift && <small>Work day</small>}</div>
       <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
       <p className="why">{reason(am, '7', model.weights)}</p>
@@ -119,14 +121,14 @@ export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; o
         <dt>Galveston low</dt><dd>{lowTideText(model, day.date)}</dd>
         {!day.shift && <>
           <dt>Best bet</dt>
-          <dd className="bet">{bet ? <>{shortName(bet.row.spot.name)}, {bet.which} <Pill score={bet.score} small /></> : day.over?.evening ? 'Today is over' : 'No spots in range'}</dd>
+          <dd className="bet">{bet ? <>{shortName(bet.row.spot.name)}, {bet.which} <Pill score={bet.score} small /></> : day.over?.evening ? 'Today is over' : rows.some((r) => r.inRange) ? 'No forecast' : 'No spots in range'}</dd>
         </>}
         {nb != null && nb > 0 && <><dt>Unusual</dt><dd>{nb} bird{nb > 1 ? 's' : ''} reported in range</dd></>}
       </dl>
       <div className="foot">
         <span className="conf">Forecast: {day.confidence}</span>
-        <span className="more" aria-hidden="true">Details ›</span>
+        <button className="more" type="button" aria-label={`Details for ${weekday(day.date)} ${monthDay(day.date)}`}>Details ›</button>
       </div>
-    </div>
+    </article>
   );
 }
