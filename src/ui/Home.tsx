@@ -13,10 +13,10 @@ export const verdictText = (score: number | null) => (score == null ? 'No data' 
 interface Props {
   model: Model; notes: string[]; busy: boolean; failed: boolean;
   focus: string | null; onFocus: (date: string) => void; onOpen: (date: string) => void;
-  onVisit: (p: Place | null) => Promise<void>;
+  onVisit: (p: Place | null) => Promise<void>; onRetry: () => void;
 }
 
-export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVisit }: Props) {
+export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVisit, onRetry }: Props) {
   const { settings, forecast: f, week, best } = model;
   const bestIndex = best ? week.findIndex((d) => d.date === best.date) : 0;
   const focusIndex = focus ? week.findIndex((d) => d.date === focus) : -1;
@@ -90,8 +90,9 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
       {!f || week.length === 0 ? (
         <div className="empty">
           {busy ? 'Loading the forecast…'
-            : failed ? 'The forecast could not be loaded. Connect to the internet and open Aerie again.'
+            : failed ? 'The forecast could not be loaded.'
             : 'No forecast for the coming days yet.'}
+          {!busy && <p><button className="btn" type="button" onClick={onRetry}>Try again</button></p>}
         </div>
       ) : (
         <div className="home">

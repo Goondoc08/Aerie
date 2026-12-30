@@ -25,13 +25,14 @@ const loadForecast = async (at: { name: string; lat: number; lng: number }): Pro
 /** Visit hotspots shown in Where to go. */
 const VISIT_HOTSPOTS = 5;
 const useHash = () => {
-  const [hash, setHash] = useState(location.hash.slice(1));
+  // The page before this one inside the app, or null when this is the first.
+  const [{ hash, cameFrom }, setAt] = useState<{ hash: string; cameFrom: string | null }>({ hash: location.hash.slice(1), cameFrom: null });
   useEffect(() => {
-    const on = () => setHash(location.hash.slice(1));
+    const on = () => setAt((was) => ({ hash: location.hash.slice(1), cameFrom: was.hash }));
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
-  return hash;
+  return { hash, cameFrom };
 };
 
 /** Every station the app needs: the card's station plus each tidal spot's. */
@@ -42,7 +43,7 @@ export interface Status { busy: boolean; failed: boolean; error?: string }
 export type Sources = Record<string, Status>;
 
 export default function App() {
-  const hash = useHash();
+  const { hash, cameFrom } = useHash();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [spots, setSpots] = useState<Spot[]>([]);
   const [rows, setRows] = useState<Record<string, CacheRow>>({});
@@ -50,6 +51,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [clock, setClock] = useState(() => Date.now()); // the time everything on screen is worked out for
   const [focus, setFocus] = useState<string | null>(null); // the card to return to
+  const [noStorage, setNoStorage] = useState(false);
   const fromHome = useRef(false);
 
   const mark = (key: string, s: Partial<Status>) =>
@@ -105,8 +107,11 @@ export default function App() {
   useEffect(() => {
     let live = true;
     const check = async () => {
-      const [s, sp, cache] = await Promise.all([loadSettings(), db.spots.toArray(), db.cache.toArray()]);
+      const read = await Promise.all([loadSettings(), db.spots.toArray(), db.cache.toArray()]).catch(() => null);
       if (!live) return;
+      setNoStorage(!read);
+      if (!read) return;
+      const [s, sp, cache] = read;
       const cached = Object.fromEntries(cache.map((r) => [r.source, r]));
       setSettings(s);
       setSpots(sp);
@@ -133,9 +138,14 @@ export default function App() {
     };
   }, [refreshAll]);
 
+  // The newest settings, so a slow ZIP lookup finishing late cannot undo a change made meanwhile.
+  const latest = useRef<Settings | null>(null);
+  useEffect(() => { latest.current = settings; }, [settings]);
   const update = async (patch: Partial<Settings>) => {
+    const settings = latest.current;
     if (!settings) return;
     const next = { ...settings, ...patch };
+    latest.current = next;
     setSettings(next);
     await saveSettings(patch);
     const was = placeOf(settings), at = placeOf(next);
@@ -149,8 +159,8 @@ export default function App() {
 
   /** Plan from another place, or pass null to go back to home. Remembers the last three places. */
   const visit = (p: Place | null) => {
-    if (!settings) return Promise.resolve();
-    const recentVisits = p ? [p, ...settings.recentVisits.filter((r) => r.zip !== p.zip)].slice(0, 3) : settings.recentVisits;
+    const past = latest.current?.recentVisits ?? [];
+    const recentVisits = p ? [p, ...past.filter((r) => r.zip !== p.zip)].slice(0, 3) : past;
     return update({ visit: p, recentVisits });
   };
 
@@ -222,8 +232,9 @@ export default function App() {
     <>
       <Splash />
       <div className="wrap">
-        {!loaded || !settings ? null : hash === 'settings' ? (
+        {!loaded || !settings ? (noStorage && <p className="empty">Aerie cannot use this browser's storage, so it cannot start. Close private browsing or free some space, then open it again.</p>) : hash.split('/')[0] === 'settings' ? (
           <SettingsScreen settings={settings} spots={spots} rows={rows} status={status} stations={stationsFor(spots)}
+            section={hash.split('/')[1]} onBack={() => { if (cameFrom != null) history.back(); else location.hash = ''; }}
             onSave={update} onSpotsChanged={reloadSpots}
             onRefresh={(key) => key === 'forecast' ? run(key, () => loadForecast(here!))
               : key === SPOT_FORECASTS ? run(key, () => refreshSpotForecasts(spots))
@@ -234,7 +245,7 @@ export default function App() {
           <Detail model={model} day={detailDay} notes={notes} birdStatus={status.birds} onBack={goHome} onMaxDrive={(maxDrive) => update({ maxDrive })} />
         ) : (
           <Home model={model} notes={notes} busy={!!status.forecast?.busy} failed={!!status.forecast?.failed}
-            focus={focus} onFocus={setFocus} onOpen={openDay} onVisit={visit} />
+            focus={focus} onFocus={setFocus} onOpen={openDay} onVisit={visit} onRetry={() => refreshAll(settings, spots, rows, true)} />
         )}
       </div>
     </>

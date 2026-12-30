@@ -120,7 +120,7 @@ function BirdsPanel({ model, day, status }: { model: Model; day: DayScore; statu
     <section className="panel">
       <h2>Unusual birds</h2>
       {!settings.ebirdKey ? (
-        <div className="sub">Add your eBird key in <a className="link" href="#settings">Settings</a> to see unusual birds.</div>
+        <div className="sub">Add your eBird key in <a className="link" href="#settings/ebird">Settings</a> to see unusual birds.</div>
       ) : !birds ? (
         <div className="sub">{status?.failed ? `Sightings could not be loaded: ${status.error}.` : 'Sightings are loading.'}</div>
       ) : (
