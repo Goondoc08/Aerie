@@ -11,6 +11,7 @@ import type { Spot } from '../lib/spots';
 import { SPOT_FORECASTS } from '../lib/forecast';
 import { HOTSPOTS, rankHotspots, type Suggestion } from '../lib/hotspots';
 import { loadStations, nearestStations } from '../lib/stations';
+import { near } from '../lib/notes';
 import { cleanKey } from '../lib/settings';
 import { tideKey } from '../lib/tides';
 
@@ -52,7 +53,7 @@ export function SettingsScreen({ settings, spots, rows, status, stations, onSave
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [editing, setEditing] = useState<number | 'new' | null>(null);
   const [draft, setDraft] = useState<Spot | undefined>(undefined);
-  const hotRow = rows[HOTSPOTS];
+  const hotRow = near(rows[HOTSPOTS], settings) ? rows[HOTSPOTS] : null; // not the last home's
   const suggestions = hotRow ? rankHotspots(hotRow.data as any, settings, spots) : null;
   const addSuggestion = (h: Suggestion) => {
     setDraft({ name: h.name, type: 'eBird hotspot', lat: h.lat, lng: h.lng, driveMin: h.driveMin, tidal: false });

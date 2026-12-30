@@ -187,15 +187,13 @@ export default function App() {
   // Sightings count only while a key is set, and only near the place being planned from.
   const birdRow = here && near(rows.birds, here) ? rows.birds : null;
   const birds = useMemo(() => (birdRow && settings?.ebirdKey && here
-    ? analyseBirds(birdRow.data as Report[], now, { lat: here.lat, lng: here.lng, spots })
-    : null), [birdRow, now, settings?.ebirdKey, here?.lat, here?.lng, spots]);
+    ? analyseBirds(birdRow.data as Report[], now, { lat: here.lat, lng: here.lng, spots, visiting: here.visiting })
+    : null), [birdRow, now, settings?.ebirdKey, here?.lat, here?.lng, here?.visiting, spots]);
   const hvRow = rows[HOTSPOTS_VISIT];
   const visitSpots = useMemo<Spot[]>(() => {
     if (!settings?.visit || !settings.ebirdKey || !near(hvRow, settings.visit)) return [];
     const v = settings.visit;
-    return rankHotspots(hvRow.data as any, v, spots)
-      .filter((h) => h.driveMin <= settings.maxDrive)
-      .slice(0, VISIT_HOTSPOTS)
+    return rankHotspots(hvRow.data as any, v, spots, VISIT_HOTSPOTS, settings.maxDrive)
       .map((h) => ({ name: h.name, type: `eBird hotspot near ${v.name}`, lat: h.lat, lng: h.lng, driveMin: h.driveMin, tidal: false }));
   }, [hvRow, settings?.visit, settings?.ebirdKey, settings?.maxDrive, spots]);
 

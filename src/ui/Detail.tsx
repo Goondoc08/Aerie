@@ -84,7 +84,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
           {list.map((r) => {
             const note = tideNote(r);
             return (
-              <div key={r.spot.id ?? r.spot.name} className={`spot${r.inRange ? '' : ' far'}`}>
+              <div key={r.spot.id ?? `${r.temp ? 'bird' : 'hotspot'}:${r.spot.lat},${r.spot.lng}`} className={`spot${r.inRange ? '' : ' far'}`}>
                 <div className="n">{r.spot.name}<small>{r.spot.type} · {r.driveEstimated ? '~' : ''}{r.spot.driveMin} min</small></div>
                 {(note || r.bird || r.watch) && (
                   <div className="note">

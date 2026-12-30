@@ -56,7 +56,7 @@ function countBy(xs: string[]): [string, number][] {
  * Rank: most recent checklists first, then most species all time. Hotspots within 1 km of one of
  * my spots are left out. If no checklist counts came back, species count alone decides.
  */
-export function rankHotspots(data: { hotspots: any[]; lists: Record<string, any[]> }, home: { lat: number; lng: number }, spots: Spot[], limit = 10): Suggestion[] {
+export function rankHotspots(data: { hotspots: any[]; lists: Record<string, any[]> }, home: { lat: number; lng: number }, spots: Spot[], limit = 10, maxDrive = Infinity): Suggestion[] {
   const counts = new Map<string, number>();
   for (const list of Object.values(data.lists ?? {})) {
     for (const c of Array.isArray(list) ? list : []) {
@@ -72,6 +72,7 @@ export function rankHotspots(data: { hotspots: any[]; lists: Record<string, any[
       checklists: counts.get(h.locId) ?? 0, species: h.numSpeciesAllTime, latest: h.latestObsDt,
       driveMin: estimateDrive(home.lat, home.lng, h.lat, h.lng),
     }))
+    .filter((h) => h.driveMin <= maxDrive)
     .sort((a, b) => b.checklists - a.checklists || (b.species ?? 0) - (a.species ?? 0) || a.driveMin - b.driveMin)
     .slice(0, limit);
 }
