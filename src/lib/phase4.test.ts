@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../fixtures.json';
+import { FRONT } from './config';
+import { addDays, dayOf } from './dates';
+import { PAST_DAYS } from './forecast';
 import { CLEAR_TAG, FRONT_TAG, frontTags, isFrontDay, migrationSeason } from './fronts';
 import type { Forecast, Hour } from './scoring';
 
@@ -18,6 +21,18 @@ const f = fixtureForecast();
 describe('cold fronts (fixtures.json)', () => {
   it('tags the Nov 15 front and the Nov 17 morning, nothing else', () => {
     expect(frontTags(f)).toEqual({ '2026-11-15': [FRONT_TAG], '2026-11-17': [CLEAR_TAG] });
+  });
+  it('the clear morning keeps its tag when the app is opened that day', () => {
+    // What a fetch on Nov 17 holds: PAST_DAYS back, and nothing older.
+    const from = addDays('2026-11-17', -PAST_DAYS);
+    const cut: Forecast = { hours: f.hours.filter((h) => dayOf(h.time) >= from), days: f.days.filter((d) => d.date >= from) };
+    expect(frontTags(cut)['2026-11-17']).toEqual([CLEAR_TAG]);
+    expect(addDays('2026-11-17', -PAST_DAYS) <= addDays('2026-11-17', -(FRONT.lookAheadDays + 1))).toBe(true);
+  });
+  it('a missing wind direction is not a north wind', () => {
+    const h = (time: string, windDir: number | null): Hour => ({ time, temp: 60, wind: 15, gust: 30, windDir: windDir as number, cloud: 100, rain: 60 });
+    expect(isFrontDay({ hours: [h('2026-11-30T20:00', 200), h('2026-12-01T03:00', null)], days: [] }, '2026-12-01')).toBe(false);
+    expect(isFrontDay({ hours: [h('2026-11-30T20:00', null), h('2026-12-01T03:00', 340)], days: [] }, '2026-12-01')).toBe(false);
   });
   it('Nov 16 is breezy and northerly but too dry to be the front', () => {
     expect(isFrontDay(f, '2026-11-16')).toBe(false);

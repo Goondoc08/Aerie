@@ -1,8 +1,9 @@
 // Unusual birds: eBird notable reports, filtered, grouped and labelled.
 import { BIRDS } from './config';
 import { dayOf } from './dates';
-import { db, type CacheRow } from './db';
+import type { CacheRow } from './db';
 import { estimateDrive, km } from './geo';
+import { ask } from './net';
 import type { Spot } from './spots';
 
 export interface Report {
@@ -51,9 +52,9 @@ export const ebirdUrl = (lat: number, lng: number) =>
     lat: lat.toFixed(4), lng: lng.toFixed(4), dist: String(BIRDS.radiusKm), back: String(BIRDS.backDays),
   })}`;
 
-/** Fetch notable reports and replace the cached copy. The key is sent only to eBird, in a header. */
+/** Fetch notable reports. The key is sent only to eBird, in a header. */
 export async function refreshBirds(lat: number, lng: number, key: string): Promise<CacheRow> {
-  const res = await fetch(ebirdUrl(lat, lng), { headers: { 'x-ebirdapitoken': key } });
+  const res = await ask(ebirdUrl(lat, lng), { headers: { 'x-ebirdapitoken': key } }, 'eBird');
   if (res.status === 401 || res.status === 403) throw new Error('eBird did not accept the key');
   if (!res.ok) throw new Error(`eBird answered ${res.status}`);
   const data = await res.json();
@@ -61,9 +62,7 @@ export async function refreshBirds(lat: number, lng: number, key: string): Promi
   for (const f of ['comName', 'locId', 'locName', 'obsDt', 'lat', 'lng'] as const) {
     if (data.some((r: any) => r?.[f] == null)) throw new Error(`eBird reports are missing ${f}`);
   }
-  const row: CacheRow = { source: 'birds', fetchedAt: Date.now(), data, lat, lng };
-  await db.cache.put(row);
-  return row;
+  return { source: 'birds', fetchedAt: Date.now(), data, lat, lng };
 }
 
 const isHybrid = (name: string) => /\(hybrid\)|\shybrid\b| x /i.test(name);
@@ -73,7 +72,11 @@ const isForm = (name: string) => /\(.*\)|\[.*\]/.test(name);
 /** "2026-11-13 07:00" or "2026-11-13" as a number we can subtract (all times are local, so no timezone maths). */
 const ms = (s: string) => Date.parse(`${s.slice(0, 10)}T${s.length > 10 ? s.slice(11, 16) : '00:00'}:00Z`);
 
-export interface Where { lat: number; lng: number; spots: Spot[] }
+export interface Where {
+  lat: number; lng: number; spots: Spot[];
+  /** Planning from somewhere else: hand-entered drive times are from home, so estimate every one. */
+  visiting?: boolean;
+}
 
 /**
  * The filter and labels from the brief:
@@ -109,8 +112,9 @@ export function analyseBirds(reports: Report[], nowLocal: string, where: Where):
       key, comName: first.comName, locId: first.locId, locName: first.locName, lat: first.lat, lng: first.lng,
       days, latest, reports: rs.length, confirmed, label, qualifies: label !== 'Watch', form: isForm(first.comName),
       spotId: spot?.id,
-      driveMin: spot ? spot.driveMin : estimateDrive(where.lat, where.lng, first.lat, first.lng),
-      driveEstimated: !spot,
+      driveMin: !spot ? estimateDrive(where.lat, where.lng, first.lat, first.lng)
+        : where.visiting ? estimateDrive(where.lat, where.lng, spot.lat, spot.lng) : spot.driveMin,
+      driveEstimated: !spot || !!where.visiting,
     });
   }
   // Panel order: strongest label first, then more days, then shorter drive.
@@ -118,11 +122,16 @@ export function analyseBirds(reports: Report[], nowLocal: string, where: Where):
   return out.sort((a, b) => rank[a.label] - rank[b.label] || b.days.length - a.days.length || a.driveMin - b.driveMin);
 }
 
-/** Candidates for temporary entries: qualifying birds away from my spots, ranked, at most two. */
+/**
+ * Candidates for temporary entries: qualifying birds away from my spots, ranked, one per place, at most two.
+ * The max drive does not matter here: a bird beyond it keeps its slot, faded.
+ */
 export function temporaryBirds(groups: BirdGroup[]): BirdGroup[] {
+  const seen = new Set<string>();
   return groups
     .filter((g) => g.qualifies && g.spotId == null)
     .sort((a, b) => Number(a.form) - Number(b.form) || b.days.length - a.days.length || a.driveMin - b.driveMin)
+    .filter((g) => !seen.has(g.locId) && seen.add(g.locId))
     .slice(0, BIRDS.maxTemporary);
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Model } from '../App';
 import { dayNumber, monthDay, weekday } from '../lib/dates';
-import { verdict } from '../lib/scoring';
+import { trustLimits, verdict, type DayScore } from '../lib/scoring';
 import type { Place } from '../lib/settings';
 import { DayCard } from './DayCard';
 import { PlaceBar } from './PlaceBar';
@@ -10,13 +10,22 @@ export const verdictClass = (score: number | null) =>
   score == null ? 'none' : { Go: 'go', Decent: 'ok', Marginal: 'warn', Skip: 'skip' }[verdict(score)];
 export const verdictText = (score: number | null) => (score == null ? 'No data' : `${verdict(score)} ${score}`);
 
+/** "Trust through Thu 19 · rough to Sun 22 · then a guess" */
+function trustLine(week: DayScore[]): string {
+  const { sharp, rough } = trustLimits(week);
+  const on = (d: string) => `${weekday(d)} ${dayNumber(d)}`;
+  if (!sharp && !rough) return 'This forecast is too old or too far ahead to trust';
+  const last = week.at(-1)!.date;
+  return [sharp && `Trust through ${on(sharp)}`, rough && `${sharp ? 'rough' : 'Rough'} to ${on(rough)}`, last !== (rough ?? sharp) && 'then a guess'].filter(Boolean).join(' · ');
+}
+
 interface Props {
   model: Model; notes: string[]; busy: boolean; failed: boolean;
   focus: string | null; onFocus: (date: string) => void; onOpen: (date: string) => void;
-  onVisit: (p: Place | null) => Promise<void>;
+  onVisit: (p: Place | null) => Promise<void>; onRetry: () => void;
 }
 
-export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVisit }: Props) {
+export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVisit, onRetry }: Props) {
   const { settings, forecast: f, week, best } = model;
   const bestIndex = best ? week.findIndex((d) => d.date === best.date) : 0;
   const focusIndex = focus ? week.findIndex((d) => d.date === focus) : -1;
@@ -73,8 +82,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
         <div>
           <h1>Aerie</h1>
           <div className="sub">
-            {settings.homeName}
-            {notes.map((n) => <span key={n}> · <span className="stale">{n}</span></span>)}
+            {settings.visit ? null : settings.homeName}
           </div>
           <PlaceBar settings={settings} onVisit={onVisit} />
         </div>
@@ -86,32 +94,37 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
         </a>
       </header>
 
+      <div role="status" className="live">{notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}</div>
+
       {!f || week.length === 0 ? (
         <div className="empty">
           {busy ? 'Loading the forecast…'
-            : failed ? 'The forecast could not be loaded. Connect to the internet and open Aerie again.'
+            : failed ? 'The forecast could not be loaded.'
             : 'No forecast for the coming days yet.'}
+          {!busy && <p><button className="btn" type="button" onClick={onRetry}>Try again</button></p>}
         </div>
       ) : (
         <div className="home">
           <div className="strip" style={{ gridTemplateColumns: `repeat(${week.length},1fr)` }}>
             {week.map((d, i) => {
               const dia = (w: 'morning' | 'evening') => (best && best.date === d.date && best.which === w ? ' dia' : '');
-              const mark = best?.date === d.date ? `, best ${best.which} of the week` : '';
+              const mark = best?.date === d.date ? `, best ${best.which} before the forecast turns to a guess` : '';
               return (
                 <button key={d.date} className={`chip${d.shift ? ' shift' : ''}`} aria-pressed={i === sel}
-                  aria-label={`${weekday(d.date)} ${monthDay(d.date)}, morning ${verdictText(d.morning)}, evening ${verdictText(d.evening)}${mark}`}
+                  aria-label={`${weekday(d.date)} ${monthDay(d.date)}${d.shift ? ', work day' : ''}, morning ${d.over?.morning ? 'over' : verdictText(d.morning)}, evening ${d.over?.evening ? 'over' : verdictText(d.evening)}${mark}`}
                   onClick={() => { setSel(i); center(i, true); }}>
                   <span className="wd">{weekday(d.date)}</span>
                   <span className="dn">{dayNumber(d.date)}</span>
                   <span className="dots">
-                    <i className={`dot b-${verdictClass(d.morning)}${dia('morning')}`} />
-                    <i className={`dot b-${verdictClass(d.evening)}${dia('evening')}`} />
+                    <i className={`dot b-${d.over?.morning ? 'none' : verdictClass(d.morning)}${dia('morning')}`} />
+                    <i className={`dot b-${d.over?.evening ? 'none' : verdictClass(d.evening)}${dia('evening')}`} />
                   </span>
                 </button>
               );
             })}
           </div>
+          <div className="legend">Dots: morning, evening{best && ' · diamond: best before the guesses'}{week.some((d) => d.shift) && ' · dashed: work'}</div>
+          <div className="legend trust">{trustLine(week)}</div>
           <div className="car" ref={car} tabIndex={0} aria-label="Days, swipe left and right">
             {week.map((d) => <DayCard key={d.date} day={d} model={model} onOpen={() => onOpen(d.date)} />)}
           </div>

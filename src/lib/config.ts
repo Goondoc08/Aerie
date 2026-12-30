@@ -34,14 +34,17 @@ export const VERDICTS = [
 export type VerdictWord = (typeof VERDICTS)[number]['word'];
 
 export const TIDE = {
+  // The hours in which a low tide's time is worth showing beside the score.
   morningFromHour: 5,
   morningToHour: 11,
   eveningFromHour: 13, // evening window runs from here to sunset
+  // Points for a tidal spot come from the average predicted water level (feet above MLLW) over the scored hours.
   goodAtOrBelowFt: 0.3,
   goodBonus: 8,
   poorAboveFt: 0.7,
   poorPenalty: 8,
-  noLowPenalty: 15,
+  highAboveFt: 1.1,
+  highPenalty: 15,
   homeStation: '8771450', // Galveston Pier 21, used for the low tide line on each card
 };
 
@@ -51,10 +54,14 @@ export const SHIFT = {
   shiftDays: 2,
 };
 
+// How far ahead a score can be trusted, day 1 being the day the forecast was made. Measured on 93 daily
+// forecasts from Sep 28 to Dec 29, 2026 for Pearland, against the score each window had on its own day.
+// Average miss: day 1, 6 points; day 3, 11; day 4, 13; day 6, 16; day 7, 19; day 9, 24. Guessing a typical
+// day every time misses by 16, so from day 7 the score tells you nothing. Summer has not been measured.
 export const CONFIDENCE = [
-  { throughDay: 3, label: 'sharp' },
-  { throughDay: 7, label: 'rough' },
-  { throughDay: Infinity, label: 'outlook only' },
+  { throughDay: 3, label: 'sharp', means: 'good to plan on' },
+  { throughDay: 6, label: 'rough', means: 'often 15 points out' },
+  { throughDay: Infinity, label: 'a guess', means: 'too far ahead to trust' },
 ];
 
 export const DRIVE = { min: 10, max: 90, step: 5, default: 45, minutesPerMile: 1.5 };

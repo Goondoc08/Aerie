@@ -1,5 +1,5 @@
-// Dates are handled as plain local strings ("2026-11-17", "2026-11-17T07:00"),
-// the way Open-Meteo returns them for America/Chicago, so no timezone maths is needed.
+// Dates are handled as plain America/Chicago strings ("2026-11-17", "2026-11-17T07:00").
+// Open-Meteo sends exact instants, turned into these strings by localStamp when they are read.
 
 export const dayOf = (isoLocal: string) => isoLocal.slice(0, 10);
 export const hourOf = (isoLocal: string) => Number(isoLocal.slice(11, 13));
@@ -39,12 +39,18 @@ export const clock12 = (isoLocal: string) => `${shortClock(isoLocal)} ${hourOf(i
 export const compactDay = (day: string) => day.replaceAll('-', '');
 
 /** The local time now in the given timezone, as "2026-11-14T23:30". */
-export const nowIn = (timeZone: string, now = new Date()) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+export const nowIn = (timeZone: string, now = new Date()) => localStamp(timeZone)(now);
+
+/** A function that writes an instant as local time in the zone, following daylight saving. Reuse it: building one is slow. */
+export function localStamp(timeZone: string): (d: Date) => string {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(now).map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
-};
+  });
+  return (d) => {
+    const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  };
+}
 
 export function ago(ms: number, now = Date.now()): string {
   const mins = Math.max(0, Math.round((now - ms) / 60000));

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DAYS_SHOWN, REFRESH_HOURS, TIDE, TIMEZONE } from './lib/config';
+import { REFRESH_HOURS, TIDE, TIMEZONE } from './lib/config';
 import { db, type CacheRow } from './lib/db';
 import { HOTSPOTS, HOTSPOTS_VISIT, rankHotspots, refreshHotspots } from './lib/hotspots';
 import { analyseBirds, refreshBirds, type BirdGroup, type Report } from './lib/birds';
-import { ago, dayId, nowIn, todayIn } from './lib/dates';
+import { dayId, dayOf, nowIn } from './lib/dates';
 import { pointKey, refreshForecast, refreshSpotForecasts, SPOT_FORECASTS } from './lib/forecast';
 import { frontTags } from './lib/fronts';
-import { bestOpenWindow, parseForecast, scoreWeek, type Forecast } from './lib/scoring';
+import { latestOnly } from './lib/net';
+import { near, notesFor } from './lib/notes';
+import { bestOpenWindow, parseForecast, weekFrom, type Forecast } from './lib/scoring';
 import { loadSettings, placeOf, saveSettings, scheduleOf, weightsOf, type Place, type Settings } from './lib/settings';
 import type { Spot } from './lib/spots';
-import { parseTides, refreshTides, tideKey } from './lib/tides';
+import { outdated, parseTides, refreshTides, tideKey } from './lib/tides';
 import type { TideMap } from './lib/where';
 import { Detail } from './ui/Detail';
 import { Home } from './ui/Home';
@@ -17,15 +19,20 @@ import { SettingsScreen } from './ui/SettingsScreen';
 import { Splash } from './ui/Splash';
 
 const HOUR = 3600000;
-/** Cached data counts as fetched for a place when it is within about a kilometre of it. */
-const near = (r: CacheRow | undefined, p: { lat: number; lng: number }) =>
-  !!r && r.lat != null && r.lng != null && Math.abs(r.lat - p.lat) < 0.01 && Math.abs(r.lng - p.lng) < 0.01;
+/** The forecast for a place, remembering its name so an old copy can say whose it is. */
+const loadForecast = async (at: { name: string; lat: number; lng: number }): Promise<CacheRow> =>
+  ({ ...await refreshForecast(at.lat, at.lng), place: at.name });
 /** Visit hotspots shown in Where to go. */
 const VISIT_HOTSPOTS = 5;
 const useHash = () => {
   const [hash, setHash] = useState(location.hash.slice(1));
   useEffect(() => {
-    const on = () => setHash(location.hash.slice(1));
+    // Mark each history entry: only those opened from inside the app have an app page behind them.
+    if (history.state == null) history.replaceState({ inApp: false }, '');
+    const on = () => {
+      if (history.state == null) history.replaceState({ inApp: true }, '');
+      setHash(location.hash.slice(1));
+    };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
@@ -46,58 +53,87 @@ export default function App() {
   const [rows, setRows] = useState<Record<string, CacheRow>>({});
   const [status, setStatus] = useState<Sources>({});
   const [loaded, setLoaded] = useState(false);
+  const [clock, setClock] = useState(() => Date.now()); // the time everything on screen is worked out for
   const [focus, setFocus] = useState<string | null>(null); // the card to return to
+  const [noStorage, setNoStorage] = useState(false);
   const fromHome = useRef(false);
 
   const mark = (key: string, s: Partial<Status>) =>
     setStatus((prev) => ({ ...prev, [key]: { ...(prev[key] ?? { busy: false, failed: false }), ...s } }));
 
   // Each source is fetched on its own; a failure keeps that source's cached copy and marks only it.
-  const run = useCallback(async (key: string, job: () => Promise<CacheRow>) => {
-    mark(key, { busy: true });
+  const claim = useRef(latestOnly());
+  /** What each source is being fetched for right now, so an automatic refresh does not start a second copy. */
+  const flying = useRef(new Map<string, string>());
+  const run = useCallback(async (key: string, job: () => Promise<CacheRow>, what = '') => {
+    const newest = claim.current(key);
+    flying.current.set(key, what);
+    // An old failure says nothing about this try; it must not read as "could not be loaded" while loading.
+    mark(key, { busy: true, failed: false, error: undefined });
     try {
       const row = await job();
+      if (!newest()) return;
+      await db.cache.put(row);
+      if (!newest()) return;
       setRows((prev) => ({ ...prev, [key]: row }));
       mark(key, { busy: false, failed: false, error: undefined });
     } catch (e) {
+      if (!newest()) return;
       mark(key, { busy: false, failed: true, error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (newest()) flying.current.delete(key);
     }
   }, []);
 
   const refreshAll = useCallback((s: Settings, sp: Spot[], cached: Record<string, CacheRow>, force: boolean) => {
     const at = placeOf(s);
+    const place = `${at.lat},${at.lng}`;
+    const start = (key: string, what: string, job: () => Promise<CacheRow>) => {
+      if (force || flying.current.get(key) !== what) run(key, job, what);
+    };
     const f = cached.forecast;
     if (force || !near(f, at) || Date.now() - f.fetchedAt > REFRESH_HOURS.forecast * HOUR) {
-      run('forecast', () => refreshForecast(at.lat, at.lng));
+      start('forecast', place, () => loadForecast(at));
     }
     for (const st of stationsFor(sp)) {
       const key = tideKey(st), t = cached[key];
-      if (force || !t || Date.now() - t.fetchedAt > REFRESH_HOURS.tides * HOUR) run(key, () => refreshTides(st));
+      if (force || !t || outdated(t.data) || Date.now() - t.fetchedAt > REFRESH_HOURS.tides * HOUR) start(key, '', () => refreshTides(st));
     }
     // Every spot's own forecast, in one request; refetched when old or when the spot list moves.
     const sf = cached[SPOT_FORECASTS];
     const want = [...new Set(sp.map(pointKey))].sort().join('|');
     const have = sf ? [...((sf.data as { keys: string[] }).keys ?? [])].sort().join('|') : '';
     if (sp.length && (force || !sf || want !== have || Date.now() - sf.fetchedAt > REFRESH_HOURS.forecast * HOUR)) {
-      run(SPOT_FORECASTS, () => refreshSpotForecasts(sp));
+      start(SPOT_FORECASTS, want, () => refreshSpotForecasts(sp));
     }
     const b = cached.birds;
     if (s.ebirdKey && (force || !near(b, at) || Date.now() - b.fetchedAt > REFRESH_HOURS.birds * HOUR)) {
-      run('birds', () => refreshBirds(at.lat, at.lng, s.ebirdKey));
+      start('birds', `${place},${s.ebirdKey}`, () => refreshBirds(at.lat, at.lng, s.ebirdKey));
     }
     // While visiting, the busiest eBird hotspots near that place join Where to go.
     const hv = cached[HOTSPOTS_VISIT];
     if (s.visit && s.ebirdKey && (force || !near(hv, at) || Date.now() - hv.fetchedAt > 24 * HOUR)) {
-      run(HOTSPOTS_VISIT, () => refreshHotspots(at.lat, at.lng, s.ebirdKey, HOTSPOTS_VISIT));
+      start(HOTSPOTS_VISIT, `${place},${s.ebirdKey}`, () => refreshHotspots(at.lat, at.lng, s.ebirdKey, HOTSPOTS_VISIT));
     }
   }, [run]);
+
+  // The newest settings, so a slow ZIP lookup finishing late cannot undo a change made meanwhile.
+  const latest = useRef<Settings | null>(null);
+  const edits = useRef(0);
+  useEffect(() => { latest.current = settings; }, [settings]);
 
   // Show whatever is cached straight away, then refresh anything old.
   useEffect(() => {
     let live = true;
     const check = async () => {
-      const [s, sp, cache] = await Promise.all([loadSettings(), db.spots.toArray(), db.cache.toArray()]);
+      const before = edits.current;
+      const read = await Promise.all([loadSettings(), db.spots.toArray(), db.cache.toArray()]).catch(() => null);
       if (!live) return;
+      setNoStorage(!read);
+      if (!read) return;
+      const [stored, sp, cache] = read;
+      // A setting changed while this was reading is newer than what was read.
+      const s = edits.current === before || !latest.current ? stored : latest.current;
       const cached = Object.fromEntries(cache.map((r) => [r.source, r]));
       setSettings(s);
       setSpots(sp);
@@ -106,34 +142,46 @@ export default function App() {
       refreshAll(s, sp, cached, false);
     };
     check();
-    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') { setClock(Date.now()); check(); } };
     document.addEventListener('visibilitychange', onVisible);
     addEventListener('online', check);
+    // Left open, the app still moves on: finished windows and midnight each minute, old data every quarter hour.
+    let ticks = 0;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      setClock(Date.now());
+      if (++ticks % 15 === 0) check();
+    }, 60000);
     return () => {
       live = false;
+      clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       removeEventListener('online', check);
     };
   }, [refreshAll]);
 
   const update = async (patch: Partial<Settings>) => {
+    const settings = latest.current;
     if (!settings) return;
     const next = { ...settings, ...patch };
+    latest.current = next;
+    edits.current++;
     setSettings(next);
     await saveSettings(patch);
     const was = placeOf(settings), at = placeOf(next);
     const moved = was.lat !== at.lat || was.lng !== at.lng;
-    if (moved) run('forecast', () => refreshForecast(at.lat, at.lng));
-    if (next.ebirdKey && (moved || next.ebirdKey !== settings.ebirdKey)) run('birds', () => refreshBirds(at.lat, at.lng, next.ebirdKey));
+    const place = `${at.lat},${at.lng}`, keyed = `${place},${next.ebirdKey}`;
+    if (moved) run('forecast', () => loadForecast(at), place);
+    if (next.ebirdKey && (moved || next.ebirdKey !== settings.ebirdKey)) run('birds', () => refreshBirds(at.lat, at.lng, next.ebirdKey), keyed);
     if (next.visit && next.ebirdKey && (moved || !near(rows[HOTSPOTS_VISIT], at))) {
-      run(HOTSPOTS_VISIT, () => refreshHotspots(at.lat, at.lng, next.ebirdKey, HOTSPOTS_VISIT));
+      run(HOTSPOTS_VISIT, () => refreshHotspots(at.lat, at.lng, next.ebirdKey, HOTSPOTS_VISIT), keyed);
     }
   };
 
   /** Plan from another place, or pass null to go back to home. Remembers the last three places. */
   const visit = (p: Place | null) => {
-    if (!settings) return Promise.resolve();
-    const recentVisits = p ? [p, ...settings.recentVisits.filter((r) => r.zip !== p.zip)].slice(0, 3) : settings.recentVisits;
+    const past = latest.current?.recentVisits ?? [];
+    const recentVisits = p ? [p, ...past.filter((r) => r.zip !== p.zip)].slice(0, 3) : past;
     return update({ visit: p, recentVisits });
   };
 
@@ -144,11 +192,13 @@ export default function App() {
   };
 
   // Everything below is worked out from the raw cached data each time the screen draws.
-  const today = todayIn(TIMEZONE);
+  const now = nowIn(TIMEZONE, new Date(clock));
+  const today = dayOf(now);
   const forecast = rows.forecast ?? null;
-  const f = useMemo(() => (forecast ? parseForecast(forecast.data) : null), [forecast]);
+  // A cached copy that cannot be read counts as no forecast, never as a blank app.
+  const f = useMemo(() => { try { return forecast ? parseForecast(forecast.data) : null; } catch { return null; } }, [forecast]);
   const weights = useMemo(() => (settings ? weightsOf(settings) : null), [settings?.weights]);
-  const week = useMemo(() => (f && settings ? scoreWeek(f, today, DAYS_SHOWN, scheduleOf(settings), weights!) : []), [f, today, settings?.scheduleMode, settings?.shiftAnchor, settings?.workDays, weights]);
+  const week = useMemo(() => (f && settings ? weekFrom(f, forecast!.fetchedAt, now, scheduleOf(settings), weights!) : []), [f, today, now, forecast, settings?.scheduleMode, settings?.shiftAnchor, settings?.workDays, weights]);
   const sfRow = rows[SPOT_FORECASTS] ?? null;
   const spotForecasts = useMemo(() => {
     const m = new Map<string, Forecast>();
@@ -164,41 +214,29 @@ export default function App() {
     return m;
   }, [rows]);
 
-  const birdRow = rows.birds ?? null;
-  // Sightings count only while a key is set; removing the key hides them.
   const here = settings ? placeOf(settings) : null;
+  // Sightings count only while a key is set, and only near the place being planned from.
+  const birdRow = here && near(rows.birds, here) ? rows.birds : null;
   const birds = useMemo(() => (birdRow && settings?.ebirdKey && here
-    ? analyseBirds(birdRow.data as Report[], nowIn(TIMEZONE), { lat: here.lat, lng: here.lng, spots })
-    : null), [birdRow, settings?.ebirdKey, here?.lat, here?.lng, spots]);
+    ? analyseBirds(birdRow.data as Report[], now, { lat: here.lat, lng: here.lng, spots, visiting: here.visiting })
+    : null), [birdRow, now, settings?.ebirdKey, here?.lat, here?.lng, here?.visiting, spots]);
   const hvRow = rows[HOTSPOTS_VISIT];
   const visitSpots = useMemo<Spot[]>(() => {
     if (!settings?.visit || !settings.ebirdKey || !near(hvRow, settings.visit)) return [];
     const v = settings.visit;
-    return rankHotspots(hvRow.data as any, v, spots)
-      .filter((h) => h.driveMin <= settings.maxDrive)
-      .slice(0, VISIT_HOTSPOTS)
+    return rankHotspots(hvRow.data as any, v, spots, VISIT_HOTSPOTS, settings.maxDrive)
       .map((h) => ({ name: h.name, type: `eBird hotspot near ${v.name}`, lat: h.lat, lng: h.lng, driveMin: h.driveMin, tidal: false }));
   }, [hvRow, settings?.visit, settings?.ebirdKey, settings?.maxDrive, spots]);
 
-  // Header notes: say which part is out of date, and the forecast's age past six hours.
-  const notes: string[] = [];
-  if (forecast && here && !near(forecast, here)) notes.push(status.forecast?.failed ? `Forecast for ${here.name} could not be loaded; showing the last place` : `Loading the forecast for ${here.name}`);
-  else if (forecast) {
-    if (status.forecast?.failed) notes.push(`Forecast out of date, last updated ${ago(forecast.fetchedAt)}`);
-    else if (Date.now() - forecast.fetchedAt > REFRESH_HOURS.staleBanner * HOUR) notes.push(`Forecast from ${ago(forecast.fetchedAt)}`);
-  }
-  const tideRows = stationsFor(spots).map((st) => ({ st, row: rows[tideKey(st)], s: status[tideKey(st)] }));
-  const tideFailed = tideRows.filter((t) => t.s?.failed || (t.row && Date.now() - t.row.fetchedAt > REFRESH_HOURS.tides * 1.5 * HOUR));
-  if (tideFailed.length) {
-    const oldest = Math.min(...tideFailed.map((t) => t.row?.fetchedAt ?? Infinity));
-    notes.push(Number.isFinite(oldest) ? `Tides out of date, last updated ${ago(oldest)}` : 'Tides could not be loaded');
-  }
-
-  if (status[SPOT_FORECASTS]?.failed) notes.push('Spot forecasts out of date');
-  if (birdRow && settings?.ebirdKey) {
-    if (status.birds?.failed) notes.push(`Sightings out of date, last updated ${ago(birdRow.fetchedAt)}`);
-    else if (Date.now() - birdRow.fetchedAt > REFRESH_HOURS.staleBanner * HOUR) notes.push(`Sightings from ${ago(birdRow.fetchedAt)}`);
-  }
+  // What is old, missing or from another place; shown on the main screen and on each day's page.
+  const source = (key: string) => ({ row: rows[key], ...status[key] });
+  const notes = here ? notesFor({
+    now: clock, here,
+    forecast: source('forecast'), spotForecasts: source(SPOT_FORECASTS),
+    tides: stationsFor(spots).map((st) => source(tideKey(st))),
+    birds: settings?.ebirdKey ? source('birds') : null,
+    hotspots: settings?.visit && settings.ebirdKey ? source(HOTSPOTS_VISIT) : null,
+  }) : [];
 
   const detailDay = week.find((d) => dayId(d.date) === hash);
   const openDay = (date: string) => { setFocus(date); fromHome.current = true; location.hash = dayId(date); };
@@ -215,19 +253,20 @@ export default function App() {
     <>
       <Splash />
       <div className="wrap">
-        {!loaded || !settings ? null : hash === 'settings' ? (
+        {!loaded || !settings ? (noStorage && <p className="empty">Aerie cannot use this browser's storage, so it cannot start. Close private browsing or free some space, then open it again.</p>) : hash.split('/')[0] === 'settings' ? (
           <SettingsScreen settings={settings} spots={spots} rows={rows} status={status} stations={stationsFor(spots)}
+            section={hash.split('/')[1]} onBack={() => { if (history.state?.inApp) history.back(); else location.hash = ''; }}
             onSave={update} onSpotsChanged={reloadSpots}
-            onRefresh={(key) => key === 'forecast' ? run(key, () => refreshForecast(here!.lat, here!.lng))
+            onRefresh={(key) => key === 'forecast' ? run(key, () => loadForecast(here!))
               : key === SPOT_FORECASTS ? run(key, () => refreshSpotForecasts(spots))
               : key === HOTSPOTS ? run(key, () => refreshHotspots(settings.lat, settings.lng, settings.ebirdKey))
               : key === 'birds' ? run(key, () => refreshBirds(here!.lat, here!.lng, settings.ebirdKey))
               : run(key, () => refreshTides(key.slice(6)))} />
         ) : detailDay && f ? (
-          <Detail model={model} day={detailDay} onBack={goHome} onMaxDrive={(maxDrive) => update({ maxDrive })} />
+          <Detail model={model} day={detailDay} notes={notes} birdStatus={status.birds} onBack={goHome} onMaxDrive={(maxDrive) => update({ maxDrive })} />
         ) : (
           <Home model={model} notes={notes} busy={!!status.forecast?.busy} failed={!!status.forecast?.failed}
-            focus={focus} onFocus={setFocus} onOpen={openDay} onVisit={visit} />
+            focus={focus} onFocus={setFocus} onOpen={openDay} onVisit={visit} onRetry={() => refreshAll(settings, spots, rows, true)} />
         )}
       </div>
     </>
@@ -237,7 +276,7 @@ export default function App() {
 export type Model = {
   settings: Settings;
   forecast: ReturnType<typeof parseForecast> | null;
-  week: ReturnType<typeof scoreWeek>;
+  week: ReturnType<typeof weekFrom>;
   best: ReturnType<typeof bestOpenWindow>;
   spots: Spot[];
   tides: TideMap;

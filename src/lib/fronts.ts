@@ -1,8 +1,8 @@
-import { BIRDCAST, FRONT } from './config';
+import { BIRDCAST, FRONT, WINDOWS } from './config';
 import { addDays, dayOf, hourOf } from './dates';
-import { morningHours, type Forecast, type Hour } from './scoring';
+import { morningHours, whole, type Forecast, type Hour } from './scoring';
 
-const inNorth = (deg: number) => deg >= FRONT.northFrom || deg <= FRONT.northTo;
+const inNorth = (deg: number) => deg != null && (deg >= FRONT.northFrom || deg <= FRONT.northTo);
 /** Smallest angle between two directions. */
 const turn = (a: number, b: number) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -23,7 +23,7 @@ export function isFrontDay(f: Forecast, date: string): boolean {
   for (let j = 0; j < hs.length; j++) {
     if (dayOf(hs[j].time) !== date || !inNorth(hs[j].windDir)) continue;
     for (let i = 0; i < j; i++) {
-      if (!inNorth(hs[i].windDir) && turn(hs[i].windDir, hs[j].windDir) >= FRONT.minSwing) return true;
+      if (hs[i].windDir != null && !inNorth(hs[i].windDir) && turn(hs[i].windDir, hs[j].windDir) >= FRONT.minSwing) return true;
     }
   }
   return false;
@@ -31,7 +31,7 @@ export function isFrontDay(f: Forecast, date: string): boolean {
 
 export function isClearMorning(f: Forecast, date: string): boolean {
   const am = morningHours(f, date);
-  if (am.length === 0) return false;
+  if (am.length < WINDOWS.morningHours.length || !am.every(whole)) return false;
   return avg(am.map((h) => h.wind)) <= FRONT.clearMaxWind
     && avg(am.map((h) => h.cloud)) < FRONT.clearMaxCloud
     && Math.max(...am.map((h) => h.rain)) < FRONT.clearMaxRain;

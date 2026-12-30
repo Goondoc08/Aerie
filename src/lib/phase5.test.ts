@@ -14,14 +14,15 @@ describe('per-spot forecasts', () => {
   it('asks Open-Meteo for several places in one request', () => {
     const u = new URL(forecastUrl('29.5456,29.3903', '-95.3088,-94.8861'));
     expect(u.searchParams.get('latitude')).toBe('29.5456,29.3903');
-    expect(u.searchParams.get('past_days')).toBe('1');
+    expect(u.searchParams.get('past_days')).toBe('4');
+    expect(u.searchParams.get('timeformat')).toBe('unixtime'); // text times are an hour out past a clock change
   });
   it('spots about a kilometre apart share a forecast key', () => {
     expect(pointKey({ lat: 29.5456, lng: -95.3088 })).toBe(pointKey({ lat: 29.5462, lng: -95.3091 }));
   });
   it('a spot with its own forecast scores from it; others use home', () => {
     const windy: Forecast = {
-      hours: [7, 8, 9, 10, 15, 16].map((h) => hour(`2026-11-17T${String(h).padStart(2, '0')}:00`, { wind: 16 })),
+      hours: [7, 8, 9, 10, 15, 16, 17].map((h) => hour(`2026-11-17T${String(h).padStart(2, '0')}:00`, { wind: 16 })),
       days: [{ date: '2026-11-17', sunrise: '2026-11-17T06:47', sunset: '2026-11-17T17:24' }],
     };
     const day: DayScore = { date: '2026-11-17', shift: false, morning: 87, evening: 94, confidence: 'sharp' };
