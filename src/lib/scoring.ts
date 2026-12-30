@@ -1,5 +1,5 @@
-import { CONFIDENCE, SCORING, TIDE, VERDICTS, WINDOWS, type VerdictWord, type Weights } from './config';
-import { dayOf, daysBetween, hourOf, minutesOf } from './dates';
+import { CONFIDENCE, SCORING, TIDE, TIMEZONE, VERDICTS, WINDOWS, type VerdictWord, type Weights } from './config';
+import { dayOf, daysBetween, hourOf, localStamp, minutesOf } from './dates';
 import { isWorkDay, type Schedule } from './shifts';
 
 export interface Hour {
@@ -17,11 +17,18 @@ export interface Forecast {
   days: { date: string; sunrise: string; sunset: string }[];
 }
 
+const stamp = localStamp(TIMEZONE);
+/**
+ * Open-Meteo writes local times with one fixed offset for the whole reply, which is an hour out past a
+ * daylight saving change, so the app asks for unix seconds. Text times are from copies cached before that.
+ */
+const local = (t: number | string) => (typeof t === 'number' ? stamp(new Date(t * 1000)) : t);
+
 /** Turn the raw Open-Meteo response into rows. */
 export function parseForecast(raw: any): Forecast {
   const h = raw.hourly;
-  const hours: Hour[] = h.time.map((time: string, i: number) => ({
-    time,
+  const hours: Hour[] = h.time.map((time: number | string, i: number) => ({
+    time: local(time),
     temp: h.temperature_2m[i],
     wind: h.wind_speed_10m[i],
     gust: h.wind_gusts_10m[i],
@@ -29,11 +36,10 @@ export function parseForecast(raw: any): Forecast {
     cloud: h.cloud_cover[i],
     rain: h.precipitation_probability[i],
   }));
-  const days = raw.daily.time.map((date: string, i: number) => ({
-    date,
-    sunrise: raw.daily.sunrise[i],
-    sunset: raw.daily.sunset[i],
-  }));
+  const days = raw.daily.sunrise.map((rise: number | string, i: number) => {
+    const sunrise = local(rise);
+    return { date: dayOf(sunrise), sunrise, sunset: local(raw.daily.sunset[i]) };
+  });
   return { hours, days };
 }
 
