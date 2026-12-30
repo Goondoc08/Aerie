@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fixtures from '../../fixtures.json';
 import { clock12 } from './dates';
 import { scoreWeek, tideAdjustment, waterLevel, type Forecast, type Hour, type TidePoint } from './scoring';
 import { SEED_SPOTS } from './spots';
-import { covers, dayLow, feet, parseTides, tidesUrl } from './tides';
+import { covers, dayLow, feet, outdated, parseTides, refreshTides, tidesUrl } from './tides';
 import { bestBet, rankSpots, type TideMap } from './where';
 
 const tides: TidePoint[] = parseTides({
@@ -121,5 +121,37 @@ describe('spot list and best bet', () => {
     const t = bestBet(rows('2026-11-22', 35))!;
     expect(t.row.spot.name).toBe('Delores Fenwick Nature Center');
     expect(bestBet(rows('2026-11-22', 5))).toBeNull();
+  });
+});
+
+describe('hourly water levels', () => {
+  // San Luis Pass, Apr 18 2026, from NOAA. A curve between that day's tides gave 0.25 ft and +8 for the evening.
+  const hour = (h: number, v: string) => ({ t: `2026-04-18 ${String(h).padStart(2, '0')}:00`, v });
+  const hourly = [hour(16, '1.182'), hour(17, '1.087'), hour(18, '0.905'), hour(19, '0.653'), hour(20, '0.37')];
+  const hilo = [{ t: '2026-04-18 14:45', v: '1.21', type: 'H' }, { t: '2026-04-18 22:50', v: '-0.14', type: 'L' }];
+  it('beat the curve, and use exactly the three hour marks before sunset', () => {
+    const pts = parseTides({ predictions: hilo, hourly });
+    expect(waterLevel(pts, '2026-04-18', 'evening', '2026-04-18T19:51')).toBeCloseTo((1.087 + 0.905 + 0.653) / 3, 5);
+    expect(waterLevel(pts, '2026-04-18', 'evening', '2026-04-18T20:01')).toBeCloseTo((0.905 + 0.653 + 0.37) / 3, 5);
+    expect(dayLow(pts, '2026-04-18')?.ft).toBe(-0.14); // hourly levels are never shown as a low tide
+  });
+  it('a hole in the predictions is unknown, not bridged', () => {
+    const pts = parseTides({ predictions: [{ t: '2026-04-16 09:00', v: '0', type: 'L' }, { t: '2026-04-20 09:00', v: '0', type: 'L' }] });
+    expect(waterLevel(pts, '2026-04-18', 'evening', '2026-04-18T19:51')).toBeNull();
+  });
+  it('are fetched with the highs and lows; a station without them still loads, a lost connection does not', async () => {
+    let answer: () => Response = () => Response.json({ predictions: hourly });
+    vi.stubGlobal('fetch', async (u: string) => (u.includes('interval=hilo') ? Response.json({ predictions: hilo }) : answer()));
+    const full = await refreshTides('8771972');
+    expect(outdated(full.data)).toBe(false);
+    expect(parseTides(full.data).filter((p) => p.type === 'hour')).toHaveLength(5);
+    answer = () => Response.json({ error: { message: 'No Predictions data was found.' } });
+    const small = await refreshTides('8772132');
+    expect(outdated(small.data)).toBe(false); // so it is not fetched again on every open
+    expect(parseTides(small.data)).toHaveLength(2);
+    answer = () => new Response('', { status: 503 });
+    await expect(refreshTides('8771972')).rejects.toThrow('503');
+    vi.unstubAllGlobals();
+    expect(outdated({ predictions: hilo })).toBe(true); // saved by the version before
   });
 });

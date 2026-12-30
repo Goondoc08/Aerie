@@ -84,7 +84,8 @@ export function verdict(score: number): VerdictWord {
 export interface TidePoint {
   time: string; // "2026-11-17 14:37" or with a T
   ft: number;
-  type: 'H' | 'L';
+  /** High, low, or the level on the hour. */
+  type: 'H' | 'L' | 'hour';
 }
 
 export function lowTideInWindow(
@@ -99,23 +100,30 @@ export function lowTideInWindow(
   return lows.sort((a, b) => a.ft - b.ft)[0] ?? null;
 }
 
+/** Neighbouring tides are never further apart than this. */
+const MAX_TIDE_GAP_MIN = 30 * 60;
 /** A local time as a minute count; tide and window times are both local, so they compare directly. */
 const minuteOf = (t: string) => daysBetween('2020-01-01', dayOf(t)) * 1440 + minutesOf(t);
 
 /**
- * Average predicted water level over a window's scored hours, in feet above MLLW. NOAA gives only highs and
- * lows, so the water between them follows a cosine curve. Null when the predictions do not surround the window.
+ * Average predicted water level over a window's scored hours, in feet above MLLW: NOAA's own hourly level, or
+ * for the smaller stations that only have highs and lows, a curve between them (Gulf tides stray from it by
+ * up to 0.7 ft). Null when the predictions do not reach the window.
  */
 export function waterLevel(tides: TidePoint[], date: string, which: 'morning' | 'evening', sunset: string): number | null {
   const last = Math.ceil(minutesOf(sunset) / 60) - 1;
   const hours = which === 'morning' ? WINDOWS.morningHours : Array.from({ length: WINDOWS.eveningHourCount }, (_, i) => last - i);
-  const pts = tides.map((t) => ({ m: minuteOf(t.time), ft: t.ft })).sort((a, b) => a.m - b.m);
+  const hourly = new Map(tides.filter((t) => t.type === 'hour').map((t) => [minuteOf(t.time), t.ft]));
+  const pts = tides.filter((t) => t.type !== 'hour').map((t) => ({ m: minuteOf(t.time), ft: t.ft })).sort((a, b) => a.m - b.m);
   const levels: number[] = [];
   for (const h of hours) {
     const m = minuteOf(`${date}T00:00`) + h * 60;
+    const known = hourly.get(m);
+    if (known != null) { levels.push(known); continue; }
     const i = pts.findIndex((p) => p.m >= m);
     if (i < 0 || (i === 0 && pts[0].m > m)) return null;
     const b = pts[i], a = pts[i - 1] ?? b;
+    if (b.m - a.m > MAX_TIDE_GAP_MIN) return null; // predictions missing in between
     levels.push(a === b ? b.ft : a.ft + ((b.ft - a.ft) * (1 - Math.cos((Math.PI * (m - a.m)) / (b.m - a.m)))) / 2);
   }
   return avg(levels);

@@ -10,7 +10,7 @@ which morning or evening is worth going out with the camera, and where.
 
 Phase 1 (weather week) is in place: splash, day strip, day cards, settings, offline cache.
 Phase 2 (detail, spots, tides) is in place: day detail pages (#nov-17), spot list with max-drive slider, NOAA tides, tide-adjusted spot scores, best bet.
-Tidal spots score by the average predicted water level at their own station over the scored hours (TIDE in config.ts). The best window of the week is only picked from the days worth trusting, through day 6.
+Tidal spots score by the average predicted water level at their own station over the scored hours (TIDE in config.ts), from NOAA's hourly predictions; stations without those use a curve between high and low. The best window of the week is only picked from the days worth trusting, through day 6.
 Phase 3 (unusual birds) is in place: eBird key in Settings (stored on the device only), notable-sightings filter and labels, spot tags, temporary entries, birds panel, card counts.
 Phase 4 (fronts and seasons) is in place: cold front and first-clear-morning tags (rule and thresholds in config.ts, FRONT), BirdCast link in spring and fall.
 Phase 5 (sharper inputs) is in place: a forecast per spot, the nearest NOAA station per tidal spot (with a finder in the spot editor), eBird hotspot suggestions ranked by recent checklists, and score weights editable in Settings.

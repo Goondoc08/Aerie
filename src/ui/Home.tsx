@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Model } from '../App';
-import { CONFIDENCE } from '../lib/config';
 import { dayNumber, monthDay, weekday } from '../lib/dates';
 import { trustLimits, verdict, type DayScore } from '../lib/scoring';
 import type { Place } from '../lib/settings';
@@ -10,9 +9,6 @@ import { PlaceBar } from './PlaceBar';
 export const verdictClass = (score: number | null) =>
   score == null ? 'none' : { Go: 'go', Decent: 'ok', Marginal: 'warn', Skip: 'skip' }[verdict(score)];
 export const verdictText = (score: number | null) => (score == null ? 'No data' : `${verdict(score)} ${score}`);
-
-/** How many days ahead the best window is picked from. */
-const BEST_DAYS = CONFIDENCE.at(-2)!.throughDay;
 
 /** "Trust through Thu 19 · rough to Sun 22 · then a guess" */
 function trustLine(week: DayScore[]): string {
@@ -112,7 +108,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
           <div className="strip" style={{ gridTemplateColumns: `repeat(${week.length},1fr)` }}>
             {week.map((d, i) => {
               const dia = (w: 'morning' | 'evening') => (best && best.date === d.date && best.which === w ? ' dia' : '');
-              const mark = best?.date === d.date ? `, best ${best.which} of the next ${BEST_DAYS} days` : '';
+              const mark = best?.date === d.date ? `, best ${best.which} before the forecast turns to a guess` : '';
               return (
                 <button key={d.date} className={`chip${d.shift ? ' shift' : ''}`} aria-pressed={i === sel}
                   aria-label={`${weekday(d.date)} ${monthDay(d.date)}${d.shift ? ', work day' : ''}, morning ${d.over?.morning ? 'over' : verdictText(d.morning)}, evening ${d.over?.evening ? 'over' : verdictText(d.evening)}${mark}`}
@@ -127,7 +123,7 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
               );
             })}
           </div>
-          <div className="legend">Dots: morning, evening · diamond: best of {BEST_DAYS} days{week.some((d) => d.shift) && ' · dashed: work'}</div>
+          <div className="legend">Dots: morning, evening{best && ' · diamond: best before the guesses'}{week.some((d) => d.shift) && ' · dashed: work'}</div>
           <div className="legend trust">{trustLine(week)}</div>
           <div className="car" ref={car} tabIndex={0} aria-label="Days, swipe left and right">
             {week.map((d) => <DayCard key={d.date} day={d} model={model} onOpen={() => onOpen(d.date)} />)}

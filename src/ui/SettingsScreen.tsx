@@ -275,7 +275,7 @@ function SpotForm({ spot, home, isNew, onDone }: { spot?: Spot; home: { lat: num
         <label className="field">Drive, minutes<input inputMode="numeric" value={v.drive} onChange={set('drive')} /></label>
         <label className="field">NOAA station<input inputMode="numeric" value={v.station} onChange={set('station')} disabled={!v.tidal} placeholder="8771450" /></label>
       </div>
-      <label className="check"><input type="checkbox" checked={v.tidal} onChange={set('tidal')} /> Tidal spot (score uses low tide)</label>
+      <label className="check"><input type="checkbox" checked={v.tidal} onChange={set('tidal')} /> Tidal spot (score uses the water level)</label>
       {v.tidal && (
         <div className="actions">
           <button className="btn" type="button" onClick={findStation}>Use nearest NOAA station</button>

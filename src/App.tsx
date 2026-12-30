@@ -3,7 +3,7 @@ import { REFRESH_HOURS, TIDE, TIMEZONE } from './lib/config';
 import { db, type CacheRow } from './lib/db';
 import { HOTSPOTS, HOTSPOTS_VISIT, rankHotspots, refreshHotspots } from './lib/hotspots';
 import { analyseBirds, refreshBirds, type BirdGroup, type Report } from './lib/birds';
-import { dayId, dayOf, nowIn, todayIn, addDays } from './lib/dates';
+import { dayId, dayOf, nowIn } from './lib/dates';
 import { pointKey, refreshForecast, refreshSpotForecasts, SPOT_FORECASTS } from './lib/forecast';
 import { frontTags } from './lib/fronts';
 import { latestOnly } from './lib/net';
@@ -11,7 +11,7 @@ import { near, notesFor } from './lib/notes';
 import { bestOpenWindow, parseForecast, weekFrom, type Forecast } from './lib/scoring';
 import { loadSettings, placeOf, saveSettings, scheduleOf, weightsOf, type Place, type Settings } from './lib/settings';
 import type { Spot } from './lib/spots';
-import { covers, parseTides, refreshTides, tideKey } from './lib/tides';
+import { outdated, parseTides, refreshTides, tideKey } from './lib/tides';
 import type { TideMap } from './lib/where';
 import { Detail } from './ui/Detail';
 import { Home } from './ui/Home';
@@ -97,9 +97,7 @@ export default function App() {
     }
     for (const st of stationsFor(sp)) {
       const key = tideKey(st), t = cached[key];
-      // Copies saved before yesterday was included cannot place this morning's water level.
-      const short = !!t && !covers(parseTides(t.data), addDays(todayIn(TIMEZONE), -1));
-      if (force || !t || short || Date.now() - t.fetchedAt > REFRESH_HOURS.tides * HOUR) start(key, '', () => refreshTides(st));
+      if (force || !t || outdated(t.data) || Date.now() - t.fetchedAt > REFRESH_HOURS.tides * HOUR) start(key, '', () => refreshTides(st));
     }
     // Every spot's own forecast, in one request; refetched when old or when the spot list moves.
     const sf = cached[SPOT_FORECASTS];
