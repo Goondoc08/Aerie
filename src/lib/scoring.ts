@@ -47,20 +47,21 @@ export function morningHours(f: Forecast, date: string): Hour[] {
   return f.hours.filter((h) => dayOf(h.time) === date && WINDOWS.morningHours.includes(hourOf(h.time)));
 }
 
-/** The last N hourly marks that fall before sunset. */
+/** The N hourly marks in the N hours before sunset. */
 export function eveningHours(f: Forecast, date: string, sunset: string): Hour[] {
-  const cutoff = minutesOf(sunset);
-  return f.hours
-    .filter((h) => dayOf(h.time) === date && minutesOf(h.time) < cutoff)
-    .slice(-WINDOWS.eveningHourCount);
+  const cutoff = minutesOf(sunset), from = cutoff - WINDOWS.eveningHourCount * 60;
+  return f.hours.filter((h) => dayOf(h.time) === date && minutesOf(h.time) >= from && minutesOf(h.time) < cutoff);
 }
+
+/** True when every value the score needs is there. */
+const whole = (h: Hour) => [h.wind, h.gust, h.cloud, h.rain].every((v) => v != null);
 
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-/** The one scoring rule, used for both windows. Returns null when there is no data. */
+/** The one scoring rule, used for both windows. Returns null when any of it is missing: a gap must not pass for calm weather. */
 export function scoreWindow(hours: Hour[], S: Weights = SCORING): number | null {
-  const ok = hours.filter((h) => [h.wind, h.gust, h.cloud, h.rain].every((v) => v != null));
-  if (ok.length === 0) return null;
+  const ok = hours;
+  if (ok.length === 0 || !ok.every(whole)) return null;
   const wind = avg(ok.map((h) => h.wind));
   const gust = Math.max(...ok.map((h) => h.gust));
   const rain = Math.max(...ok.map((h) => h.rain));
@@ -142,18 +143,26 @@ export function scoreWeek(
     .map((d) => ({
       date: d.date,
       shift: isWorkDay(d.date, schedule),
-      morning: scoreWindow(morningHours(f, d.date), w),
-      evening: scoreWindow(eveningHours(f, d.date, d.sunset), w),
+      ...scoreDay(f, d.date, d.sunset, w),
       confidence: confidence(daysBetween(at.fetchedDay ?? today, d.date) + 1),
       over: at.now ? windowsOver(d.date, d.sunset, at.now) : undefined,
     }));
+}
+
+/** Both windows' scores; a window with hours missing has none. */
+function scoreDay(f: Forecast, date: string, sunset: string, w: Weights) {
+  const am = morningHours(f, date), pm = eveningHours(f, date, sunset);
+  return {
+    morning: am.length < WINDOWS.morningHours.length ? null : scoreWindow(am, w),
+    evening: pm.length < WINDOWS.eveningHourCount ? null : scoreWindow(pm, w),
+  };
 }
 
 /** Window scores for one day from a forecast (used for a spot's own forecast). */
 export function dayWindows(f: Forecast, date: string, w: Weights = SCORING): { morning: number | null; evening: number | null } | null {
   const d = f.days.find((x) => x.date === date);
   if (!d) return null;
-  return { morning: scoreWindow(morningHours(f, date), w), evening: scoreWindow(eveningHours(f, date, d.sunset), w) };
+  return scoreDay(f, date, d.sunset, w);
 }
 
 /** Highest-scoring window on a non-shift day that is not over yet; ties go to the earlier one. */
@@ -176,7 +185,7 @@ export const compass = (deg: number) => COMPASS[Math.round(deg / 45) % 8];
 
 /** The one-line reason, e.g. "Light wind, clear, 50°F at 7." */
 export function reason(hours: Hour[], at: string, w: Weights = SCORING): string {
-  if (hours.length === 0) return 'No forecast for this window yet.';
+  if (hours.length === 0 || !hours.every(whole) || hours[0].temp == null) return 'No forecast for this window yet.';
   const wind = avgOf(hours.map((h) => h.wind));
   const gust = Math.max(...hours.map((h) => h.gust));
   const cloud = avgOf(hours.map((h) => h.cloud));

@@ -62,7 +62,7 @@ export function rankSpots(spots: Spot[], day: DayScore, sunset: string, tides: T
   const birds = opts.birds ?? [];
   const row = (spot: Spot): SpotRow => {
     const own = opts.base?.(spot) ?? null;
-    const base = own ?? { morning: day.morning, evening: day.evening };
+    const base = { morning: own?.morning ?? day.morning, evening: own?.evening ?? day.evening };
     const all = spot.tidal && spot.stationId ? tides[spot.stationId] : undefined;
     // Only trust a station's tides for days its predictions actually cover.
     const covered = covers(all, day.date) ? all : null;
@@ -75,7 +75,7 @@ export function rankSpots(spots: Spot[], day: DayScore, sunset: string, tides: T
       evening: windowFor(spot, base.evening, covered, day.date, 'evening', sunset),
       bird: here.find((b) => b.qualifies),
       watch: here.some((b) => b.qualifies) ? undefined : here[0],
-      ownForecast: own != null,
+      ownForecast: own?.morning != null && own.evening != null,
       driveEstimated: opts.estimated || undefined,
     };
   };

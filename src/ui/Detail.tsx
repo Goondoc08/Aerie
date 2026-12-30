@@ -62,7 +62,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
       <section className="panel">
         <h2>Where to go</h2>
         <div className="sub" style={{ marginBottom: 6 }}>
-          Morning and evening scores for each spot{model.spotForecasts.size ? ', from its own forecast' : ''}; tidal spots include their own station's tide.
+          Morning and evening scores for each spot{model.spotForecasts.size ? ', from its own forecast unless marked' : ', from the main forecast'}; tidal spots include their own station's tide.
         </div>
         <div className="set">
           <label htmlFor="max-drive">Max drive</label>
@@ -76,7 +76,7 @@ export function Detail({ model, day, notes, birdStatus, onBack, onMaxDrive }: Pr
             const note = tideNote(r);
             return (
               <div key={r.spot.id ?? `${r.temp ? 'bird' : 'hotspot'}:${r.spot.lat},${r.spot.lng}`} className={`spot${r.inRange ? '' : ' far'}`}>
-                <div className="n">{r.spot.name}<small>{r.spot.type} · {r.driveEstimated ? '~' : ''}{r.spot.driveMin} min</small></div>
+                <div className="n">{r.spot.name}<small>{r.spot.type} · {r.driveEstimated ? '~' : ''}{r.spot.driveMin} min{model.spotForecasts.size > 0 && !r.ownForecast ? ' · main forecast' : ''}</small></div>
                 {(note || r.bird || r.watch) && (
                   <div className="note">
                     {r.bird && <span className="tag front">{r.bird.comName} reported</span>}

@@ -21,7 +21,7 @@ describe('per-spot forecasts', () => {
   });
   it('a spot with its own forecast scores from it; others use home', () => {
     const windy: Forecast = {
-      hours: [7, 8, 9, 10, 15, 16].map((h) => hour(`2026-11-17T${String(h).padStart(2, '0')}:00`, { wind: 16 })),
+      hours: [7, 8, 9, 10, 15, 16, 17].map((h) => hour(`2026-11-17T${String(h).padStart(2, '0')}:00`, { wind: 16 })),
       days: [{ date: '2026-11-17', sunrise: '2026-11-17T06:47', sunset: '2026-11-17T17:24' }],
     };
     const day: DayScore = { date: '2026-11-17', shift: false, morning: 87, evening: 94, confidence: 'sharp' };

@@ -13,6 +13,9 @@ import { verdictClass, verdictText } from './Home';
 
 const bare = (t: string) => t.replace(/\s?[AP]M$/, '');
 
+/** A rounded number, or a dash when the forecast left it blank. */
+const num = (n: number | null, unit = '') => (n == null ? '–' : `${Math.round(n)}${unit}`);
+
 export function HourTable({ hours, gusts }: { hours: Hour[]; gusts?: boolean }) {
   const label = (h: Hour, last: boolean) => {
     const hr = hourOf(h.time);
@@ -25,11 +28,11 @@ export function HourTable({ hours, gusts }: { hours: Hour[]; gusts?: boolean }) 
     <table className="hrs">
       <thead><tr><th></th>{hours.map((h, i) => <th key={h.time}>{label(h, i === hours.length - 1)}</th>)}</tr></thead>
       <tbody>
-        {row('Temp', (h) => `${Math.round(h.temp)}°`)}
-        {row('Wind', (h) => `${compass(h.windDir)} ${Math.round(h.wind)}`)}
-        {gusts && row('Gust', (h) => `${Math.round(h.gust)}`)}
-        {row('Cloud', (h) => `${Math.round(h.cloud)}%`)}
-        {row('Rain', (h) => `${Math.round(h.rain)}%`)}
+        {row('Temp', (h) => num(h.temp, '°'))}
+        {row('Wind', (h) => h.wind == null || h.windDir == null ? '–' : `${compass(h.windDir)} ${Math.round(h.wind)}`)}
+        {gusts && row('Gust', (h) => num(h.gust))}
+        {row('Cloud', (h) => num(h.cloud, '%'))}
+        {row('Rain', (h) => num(h.rain, '%'))}
       </tbody>
     </table>
   );
