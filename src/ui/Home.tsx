@@ -100,13 +100,13 @@ export function Home({ model, notes, busy, failed, focus, onFocus, onOpen, onVis
               const mark = best?.date === d.date ? `, best ${best.which} of the week` : '';
               return (
                 <button key={d.date} className={`chip${d.shift ? ' shift' : ''}`} aria-pressed={i === sel}
-                  aria-label={`${weekday(d.date)} ${monthDay(d.date)}, morning ${verdictText(d.morning)}, evening ${verdictText(d.evening)}${mark}`}
+                  aria-label={`${weekday(d.date)} ${monthDay(d.date)}, morning ${d.over?.morning ? 'over' : verdictText(d.morning)}, evening ${d.over?.evening ? 'over' : verdictText(d.evening)}${mark}`}
                   onClick={() => { setSel(i); center(i, true); }}>
                   <span className="wd">{weekday(d.date)}</span>
                   <span className="dn">{dayNumber(d.date)}</span>
                   <span className="dots">
-                    <i className={`dot b-${verdictClass(d.morning)}${dia('morning')}`} />
-                    <i className={`dot b-${verdictClass(d.evening)}${dia('evening')}`} />
+                    <i className={`dot b-${d.over?.morning ? 'none' : verdictClass(d.morning)}${dia('morning')}`} />
+                    <i className={`dot b-${d.over?.evening ? 'none' : verdictClass(d.evening)}${dia('evening')}`} />
                   </span>
                 </button>
               );

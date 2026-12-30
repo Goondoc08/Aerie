@@ -116,10 +116,26 @@ export interface DayScore {
   morning: number | null;
   evening: number | null;
   confidence: string;
+  /** Windows already finished today; they are never recommended. */
+  over?: Over;
+}
+export interface Over { morning: boolean; evening: boolean }
+
+/** Which of a day's windows are finished at `now` ("2026-11-17T19:30"): mornings after the last scored hour, evenings at sunset. */
+export function windowsOver(date: string, sunset: string, now: string): Over {
+  if (dayOf(now) !== date) return { morning: dayOf(now) > date, evening: dayOf(now) > date };
+  const m = minutesOf(now);
+  return { morning: m >= (Math.max(...WINDOWS.morningHours) + 1) * 60, evening: m >= minutesOf(sunset) };
 }
 
-/** Up to `count` days starting at `today`; older cached days are dropped. */
-export function scoreWeek(f: Forecast, today: string, count: number, schedule?: Schedule | string, w: Weights = SCORING): DayScore[] {
+/**
+ * Up to `count` days starting at `today`; older cached days are dropped. `now` marks finished windows.
+ * Confidence counts from `fetchedDay`, the day the forecast was made: an old copy does not get surer with age.
+ */
+export function scoreWeek(
+  f: Forecast, today: string, count: number, schedule?: Schedule | string, w: Weights = SCORING,
+  at: { now?: string; fetchedDay?: string } = {},
+): DayScore[] {
   return f.days
     .filter((d) => d.date >= today)
     .slice(0, count)
@@ -128,7 +144,8 @@ export function scoreWeek(f: Forecast, today: string, count: number, schedule?: 
       shift: isWorkDay(d.date, schedule),
       morning: scoreWindow(morningHours(f, d.date), w),
       evening: scoreWindow(eveningHours(f, d.date, d.sunset), w),
-      confidence: confidence(daysBetween(today, d.date) + 1),
+      confidence: confidence(daysBetween(at.fetchedDay ?? today, d.date) + 1),
+      over: at.now ? windowsOver(d.date, d.sunset, at.now) : undefined,
     }));
 }
 
@@ -139,12 +156,13 @@ export function dayWindows(f: Forecast, date: string, w: Weights = SCORING): { m
   return { morning: scoreWindow(morningHours(f, date), w), evening: scoreWindow(eveningHours(f, date, d.sunset), w) };
 }
 
-/** Highest-scoring window on a non-shift day; ties go to the earlier one. */
+/** Highest-scoring window on a non-shift day that is not over yet; ties go to the earlier one. */
 export function bestOpenWindow(days: DayScore[]): { date: string; which: 'morning' | 'evening'; score: number } | null {
   let best: { date: string; which: 'morning' | 'evening'; score: number } | null = null;
   for (const d of days) {
     if (d.shift) continue;
     for (const which of ['morning', 'evening'] as const) {
+      if (d.over?.[which]) continue;
       const score = d[which];
       if (score != null && (!best || score > best.score)) best = { date: d.date, which, score };
     }

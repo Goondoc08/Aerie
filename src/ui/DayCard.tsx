@@ -34,11 +34,16 @@ export function HourTable({ hours, gusts }: { hours: Hour[]; gusts?: boolean }) 
   );
 }
 
-export function Window({ name, times, score }: { name: string; times: string; score: number | null }) {
+/** A score, or "Over" once the window has finished today. */
+export function Pill({ score, over, small }: { score: number | null; over?: boolean; small?: boolean }) {
+  return <span className={`pill${small ? ' sm' : ''} ${over ? 'none' : verdictClass(score)}`}>{over ? 'Over' : verdictText(score)}</span>;
+}
+
+export function Window({ name, times, score, over }: { name: string; times: string; score: number | null; over?: boolean }) {
   return (
     <div className="win">
       <div><b>{name}</b><span>{times}</span></div>
-      <span className={`pill ${verdictClass(score)}`}>{verdictText(score)}</span>
+      <Pill score={score} over={over} />
     </div>
   );
 }
@@ -93,23 +98,23 @@ export const shortName = (name: string) => name.replace(/ (Nature Center|State P
 export function DayCard({ day, model, onOpen }: { day: DayScore; model: Model; onOpen: () => void }) {
   const t = dayTimes(model, day.date);
   const am = morningHours(model.forecast!, day.date);
-  const bet = day.shift ? null : bestBet(spotRows(model, day));
+  const bet = day.shift ? null : bestBet(spotRows(model, day), day.over);
   const nb = birdCount(model, day);
   return (
     <article className={`card v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`} tabIndex={0}
       aria-label={`${weekday(day.date)} ${monthDay(day.date)}, open details`}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
       <div className="date">{weekday(day.date)} {monthDay(day.date)}</div>
-      <Window name="Morning" score={day.morning} times={t.morning} />
+      <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
       <p className="why">{reason(am, '7', model.weights)}</p>
       <Tags tags={model.tags[day.date]} />
       {am.length > 0 && <HourTable hours={am} />}
-      <Window name="Evening" score={day.evening} times={t.evening} />
+      <Window name="Evening" score={day.evening} times={t.evening} over={day.over?.evening} />
       <dl className="kv">
         <dt>Low tide</dt><dd>{lowTideText(model, day.date)}</dd>
         {!day.shift && <>
           <dt>Best bet</dt>
-          <dd className="bet">{bet ? <>{shortName(bet.row.spot.name)}, {bet.which} <span className={`pill sm ${verdictClass(bet.score)}`}>{verdictText(bet.score)}</span></> : 'No spots in range'}</dd>
+          <dd className="bet">{bet ? <>{shortName(bet.row.spot.name)}, {bet.which} <Pill score={bet.score} small /></> : day.over?.evening ? 'Today is over' : 'No spots in range'}</dd>
         </>}
         {nb != null && nb > 0 && <><dt>Unusual</dt><dd>{nb} bird{nb > 1 ? 's' : ''} reported in range</dd></>}
       </dl>

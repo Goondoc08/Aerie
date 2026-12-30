@@ -8,8 +8,8 @@ import { feet } from '../lib/tides';
 import type { SpotRow, SpotWindow } from '../lib/where';
 import { BIRDCAST } from '../lib/config';
 import { migrationSeason } from '../lib/fronts';
-import { dayTimes, HourTable, lowTideText, spotRows, Tags, Window } from './DayCard';
-import { verdictClass, verdictText } from './Home';
+import { dayTimes, HourTable, lowTideText, Pill, spotRows, Tags, Window } from './DayCard';
+import { verdictClass } from './Home';
 
 interface Props { model: Model; day: DayScore; onBack: () => void; onMaxDrive: (min: number) => void }
 
@@ -46,7 +46,7 @@ export function Detail({ model, day, onBack, onMaxDrive }: Props) {
 
       <section className={`dhead v-${verdictClass(day.morning)}${day.shift ? ' shift' : ''}`}>
         <div className="date">{weekday(day.date)} {monthDay(day.date)}<small>Forecast: {day.confidence}</small></div>
-        <Window name="Morning" score={day.morning} times={t.morning} />
+        <Window name="Morning" score={day.morning} times={t.morning} over={day.over?.morning} />
         <p className="why">{reason(am, '7', model.weights)}</p>
         <Tags tags={model.tags[day.date]} />
         {am.length > 0 && <HourTable hours={am} gusts />}
@@ -58,7 +58,7 @@ export function Detail({ model, day, onBack, onMaxDrive }: Props) {
       </section>
 
       <section className={`panel stack${day.shift ? ' shift' : ''}`}>
-        <Window name="Evening" score={day.evening} times={t.evening} />
+        <Window name="Evening" score={day.evening} times={t.evening} over={day.over?.evening} />
         <p className="why">{reason(pm, pmLabel, model.weights)}</p>
         {pm.length > 0 && <HourTable hours={pm} gusts />}
         <dl className="kv">
@@ -93,8 +93,8 @@ export function Detail({ model, day, onBack, onMaxDrive }: Props) {
                   </div>
                 )}
                 <div className="scores">
-                  <span className="lbl">AM</span><span className={`pill sm ${verdictClass(r.morning.score)}`}>{verdictText(r.morning.score)}</span>
-                  <span className="lbl">PM</span><span className={`pill sm ${verdictClass(r.evening.score)}`}>{verdictText(r.evening.score)}</span>
+                  <span className="lbl">AM</span><Pill score={r.morning.score} over={day.over?.morning} small />
+                  <span className="lbl">PM</span><Pill score={r.evening.score} over={day.over?.evening} small />
                 </div>
               </div>
             );

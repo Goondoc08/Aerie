@@ -2,7 +2,7 @@
 export const TIMEOUT_MS = 20000;
 
 /** fetch that gives up after TIMEOUT_MS and explains a lost connection in plain words. */
-export async function ask(url: string, init: RequestInit = {}, who = 'The server'): Promise<Response> {
+export async function ask(url: string, init: RequestInit, who: string): Promise<Response> {
   try {
     return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (e) {

@@ -3,7 +3,7 @@ import { DAYS_SHOWN, REFRESH_HOURS, TIDE, TIMEZONE } from './lib/config';
 import { db, type CacheRow } from './lib/db';
 import { HOTSPOTS, HOTSPOTS_VISIT, rankHotspots, refreshHotspots } from './lib/hotspots';
 import { analyseBirds, refreshBirds, type BirdGroup, type Report } from './lib/birds';
-import { ago, dayId, nowIn, todayIn } from './lib/dates';
+import { ago, dayId, dayOf, nowIn, todayIn } from './lib/dates';
 import { pointKey, refreshForecast, refreshSpotForecasts, SPOT_FORECASTS } from './lib/forecast';
 import { frontTags } from './lib/fronts';
 import { latestOnly } from './lib/net';
@@ -47,6 +47,7 @@ export default function App() {
   const [rows, setRows] = useState<Record<string, CacheRow>>({});
   const [status, setStatus] = useState<Sources>({});
   const [loaded, setLoaded] = useState(false);
+  const [clock, setClock] = useState(() => Date.now()); // the time everything on screen is worked out for
   const [focus, setFocus] = useState<string | null>(null); // the card to return to
   const fromHome = useRef(false);
 
@@ -113,11 +114,19 @@ export default function App() {
       refreshAll(s, sp, cached, false);
     };
     check();
-    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') { setClock(Date.now()); check(); } };
     document.addEventListener('visibilitychange', onVisible);
     addEventListener('online', check);
+    // Left open, the app still moves on: finished windows and midnight each minute, old data every quarter hour.
+    let ticks = 0;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      setClock(Date.now());
+      if (++ticks % 15 === 0) check();
+    }, 60000);
     return () => {
       live = false;
+      clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       removeEventListener('online', check);
     };
@@ -151,12 +160,13 @@ export default function App() {
   };
 
   // Everything below is worked out from the raw cached data each time the screen draws.
-  const today = todayIn(TIMEZONE);
+  const now = nowIn(TIMEZONE, new Date(clock));
+  const today = dayOf(now);
   const forecast = rows.forecast ?? null;
   // A cached copy that cannot be read counts as no forecast, never as a blank app.
   const f = useMemo(() => { try { return forecast ? parseForecast(forecast.data) : null; } catch { return null; } }, [forecast]);
   const weights = useMemo(() => (settings ? weightsOf(settings) : null), [settings?.weights]);
-  const week = useMemo(() => (f && settings ? scoreWeek(f, today, DAYS_SHOWN, scheduleOf(settings), weights!) : []), [f, today, settings?.scheduleMode, settings?.shiftAnchor, settings?.workDays, weights]);
+  const week = useMemo(() => (f && settings ? scoreWeek(f, today, DAYS_SHOWN, scheduleOf(settings), weights!, { now, fetchedDay: todayIn(TIMEZONE, new Date(forecast!.fetchedAt)) }) : []), [f, today, now, forecast, settings?.scheduleMode, settings?.shiftAnchor, settings?.workDays, weights]);
   const sfRow = rows[SPOT_FORECASTS] ?? null;
   const spotForecasts = useMemo(() => {
     const m = new Map<string, Forecast>();
@@ -176,8 +186,8 @@ export default function App() {
   // Sightings count only while a key is set; removing the key hides them.
   const here = settings ? placeOf(settings) : null;
   const birds = useMemo(() => (birdRow && settings?.ebirdKey && here
-    ? analyseBirds(birdRow.data as Report[], nowIn(TIMEZONE), { lat: here.lat, lng: here.lng, spots })
-    : null), [birdRow, settings?.ebirdKey, here?.lat, here?.lng, spots]);
+    ? analyseBirds(birdRow.data as Report[], now, { lat: here.lat, lng: here.lng, spots })
+    : null), [birdRow, now, settings?.ebirdKey, here?.lat, here?.lng, spots]);
   const hvRow = rows[HOTSPOTS_VISIT];
   const visitSpots = useMemo<Spot[]>(() => {
     if (!settings?.visit || !settings.ebirdKey || !near(hvRow, settings.visit)) return [];

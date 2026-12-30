@@ -27,7 +27,7 @@ export async function lookupZip(raw: string): Promise<Place> {
   const zip = normalZip(raw);
   if (!zip) throw new Error('Enter a 5-digit ZIP code.');
   try {
-    const res = await ask(`https://api.zippopotam.us/us/${zip}`);
+    const res = await ask(`https://api.zippopotam.us/us/${zip}`, {}, 'the ZIP lookup');
     if (res.status === 404) throw new Error(`No place found for ZIP ${zip}.`);
     if (res.ok) {
       const p = parseZippopotam(zip, await res.json());
@@ -38,7 +38,7 @@ export async function lookupZip(raw: string): Promise<Place> {
     // Network trouble: try the fallback.
   }
   const q = new URLSearchParams({ name: zip, count: '10', countryCode: 'US', format: 'json' });
-  const res = await ask(`https://geocoding-api.open-meteo.com/v1/search?${q}`).catch(() => null);
+  const res = await ask(`https://geocoding-api.open-meteo.com/v1/search?${q}`, {}, 'the ZIP lookup').catch(() => null);
   if (!res?.ok) throw new Error('Could not look up the ZIP code. Check the connection and try again.');
   const p = parseOpenMeteo(zip, await res.json());
   if (!p) throw new Error(`No place found for ZIP ${zip}.`);

@@ -1,7 +1,7 @@
 // "Where to go": each spot's score for both windows, and the best bet.
 import { temporaryBirds, type BirdGroup } from './birds';
 import { dayOf } from './dates';
-import { clamp, lowTideInWindow, tideAdjustment, type DayScore, type TidePoint } from './scoring';
+import { clamp, lowTideInWindow, tideAdjustment, type DayScore, type Over, type TidePoint } from './scoring';
 import type { Spot } from './spots';
 
 export type Which = 'morning' | 'evening';
@@ -90,12 +90,13 @@ export function rankSpots(spots: Spot[], day: DayScore, sunset: string, tides: T
 
 export interface BestBet { row: SpotRow; which: Which; score: number }
 
-/** The in-range spot and window with the highest score; ties go to the shorter drive, then the morning. */
-export function bestBet(rows: SpotRow[]): BestBet | null {
+/** The in-range spot and unfinished window with the highest score; ties go to the shorter drive, then the morning. */
+export function bestBet(rows: SpotRow[], over?: Over): BestBet | null {
   let best: BestBet | null = null;
   for (const row of rows) {
     if (!row.inRange) continue;
     for (const which of ['morning', 'evening'] as const) {
+      if (over?.[which]) continue;
       const score = row[which].score;
       if (score == null) continue;
       if (!best || score > best.score || (score === best.score && row.spot.driveMin < best.row.spot.driveMin)) {
