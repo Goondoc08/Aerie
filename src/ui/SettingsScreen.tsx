@@ -219,6 +219,7 @@ export function SettingsScreen({ settings, spots, rows, status, stations, sectio
           );
         })}
       </section>
+      <p className="sub">Aerie {import.meta.env.VITE_VERSION ?? 'development build'}</p>
     </>
   );
 }

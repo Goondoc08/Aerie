@@ -57,7 +57,9 @@ export const SHIFT = {
 // How far ahead a score can be trusted, day 1 being the day the forecast was made. Measured on 93 daily
 // forecasts from Sep 28 to Dec 29, 2026 for Pearland, against the score each window had on its own day.
 // Average miss: day 1, 6 points; day 3, 11; day 4, 13; day 6, 16; day 7, 19; day 9, 24. Guessing a typical
-// day every time misses by 16, so from day 7 the score tells you nothing. Summer has not been measured.
+// day every time misses by 16, so from day 7 the score tells you nothing. From April
+// to September mornings were about as good; evenings from day 3 on read about 18 points too low, as the
+// longer-range forecast has more wind.
 export const CONFIDENCE = [
   { throughDay: 3, label: 'sharp', means: 'good to plan on' },
   { throughDay: 6, label: 'rough', means: 'often 15 points out' },
